@@ -103,6 +103,7 @@ sales_table as (
         , st.REC
         , st.CUSTACCOUNT
         , st.SALESORIGINID
+        , st.CUSTOMERREF  -- EDW-197: TT-<order number> marks a Tippi Toes storefront order (d365_sales_origin)
         , st.PURCHORDERFORMNUM
         , st.CREATEDDATE
         , st.PAYMENT  -- EDW-57: payment terms
@@ -161,6 +162,8 @@ original_line as (
           ol.INVENTTRANSID
         , cast(ol.REC as bigint) as original_rec_id
         , ol.LINENUM as original_linenum
+        , ol.SALESID as original_salesid          -- EDW-197: the original sale's order, for its channel
+        , ol.INVENTDIMID as original_inventdimid  -- EDW-197: the original sale's inventory status, for the Tippi Toes stock flag
 
     from {{ ref('silver_d365_sales_line') }} ol
     where ol.SALESTYPE in (3, 4)
@@ -510,6 +513,7 @@ joined as (
 
         , d.INVENTLOCATIONID
         , d.INVENTSTATUSID                       -- SUP-11
+        , od.INVENTSTATUSID                      as original_inventstatusid  -- EDW-197: return rows with an original sale only
         -- EDW-134: UPCs missing from dim_product resolve to Unknown ('-1'); UPC kept in unresolved_upc
         , coalesce(prod.product_key, '-1')   as product_key
         , case when prod.product_key is null then bar.ITEMBARCODE end as unresolved_upc
@@ -538,6 +542,14 @@ joined as (
     left join original_line ol
         on l.SALESTYPE = 4
         and nullif(l.INVENTTRANSIDRETURN, '') = ol.INVENTTRANSID
+
+    -- EDW-197: the original sale's order header and inventory dimension (return rows only, through
+    -- original_line). SALESID is unique on the header and InventDimID on the dimension, so neither
+    -- join can fan out.
+    left join sales_table ost
+        on ol.original_salesid = ost.SALESID
+    left join inventory_dim od
+        on ol.original_inventdimid = od.InventDimID
 
     -- EDW-57: sales rows only. A return line's own credit invoice is not a shipment.
     left join shipment sh
@@ -602,8 +614,10 @@ joined as (
         on d.INVENTLOCATIONID = wh.warehouse_id
         and d.inventsiteid = wh.d365_site_id
 
+    -- EDW-197: Tippi Toes storefront orders (and returns of them) resolve as BigComTT, mapped to
+    -- BC_TT on the crosswalk; every other row on its own SALESORIGINID as before.
     left join sales_origin_map som
-        on st.SALESORIGINID = som.sales_origin_id
+        on {{ d365_sales_origin('st.SALESORIGINID', 'st.CUSTOMERREF', 'ost.SALESORIGINID', 'ost.CUSTOMERREF') }} = som.sales_origin_id
 
     left join sales_channel sc
         on som.channel_code = sc.channel_code
@@ -904,6 +918,16 @@ final as (
     -- EDW-189: which document the ship quantity and date came from. Appended last, after
     -- inventory_status_code, the position on_schema_change and the history fill both give it.
         , case when l.SALESTYPE = 3 then l.ship_basis end              as fulfillment_basis  -- PACKING_SLIP, INVOICE (no packing slip), NULL when nothing has shipped and on return rows
+    -- EDW-197: true when the line sold Tippi Toes reserve stock (inventory status Tippi Toes, compared
+    -- upper-cased), whatever channel it was ordered through. A return line takes its original sale's
+    -- status, so Tippi Toes returns net against Tippi Toes sales; inventory_status_code keeps where the
+    -- return was received into. A return with no original sale reads its own status. Never NULL.
+    -- Appended last, the position on_schema_change and the history fill both give it.
+        , coalesce(
+              case when l.SALESTYPE = 4 and l.original_rec_id is not null
+                   then upper(trim(l.original_inventstatusid)) = 'TIPPI TOES'
+                   else upper(trim(l.INVENTSTATUSID)) = 'TIPPI TOES' end
+            , false)                                                   as is_tippi_toes_stock_flag
 
     from joined l
 
