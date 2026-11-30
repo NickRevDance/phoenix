@@ -14,8 +14,16 @@
 -- full_refresh = false: a rebuild from the extract would lose every retained delete.
 
 SELECT
-    *
+    s.*
+    , CASE regexp_extract(s.REVINTEGRATIONID, '^(REVDANCE|REVCANADA|TT)-[0-9]+$', 1)
+          WHEN 'REVDANCE'  THEN 'US'
+          WHEN 'REVCANADA' THEN 'CA'
+          WHEN 'TT'        THEN 'TT'
+      END                     AS bigcommerce_store_code
+    , CASE WHEN s.REVINTEGRATIONID RLIKE '^(REVDANCE|REVCANADA|TT)-[0-9]+$'
+           THEN try_cast(regexp_extract(s.REVINTEGRATIONID, '-([0-9]+)$', 1) AS bigint)
+      END                     AS bigcommerce_order_id
     , cast(0 as int)          AS is_deleted
     , cast(null as timestamp) AS deleted_detected_datetime
 FROM
-    {{ ref('bronze_d365_sales_table') }}
+    {{ ref('bronze_d365_sales_table') }} s

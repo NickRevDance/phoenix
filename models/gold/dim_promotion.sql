@@ -22,6 +22,8 @@ with versioned as (
         , snap.funding_source_default
         , snap.vendor_key
         , snap.promotion_group_code
+        , snap.bc_coupon_id
+        , snap.generic_coupon_code
 
         , snap.effective_start_datetime
         , snap.effective_end_datetime
@@ -71,6 +73,8 @@ reserved_members as (
         , r.funding_source_default
         , cast(r.vendor_key as bigint) as vendor_key
         , r.promotion_group_code
+        , cast(null as string) as bc_coupon_id
+        , cast(null as string) as generic_coupon_code
         , cast(null as timestamp) as effective_start_datetime
         , cast(null as timestamp) as effective_end_datetime
         , 1 as version_number
@@ -102,6 +106,8 @@ reserved_members as (
         , r.funding_source_default
         , cast(r.vendor_key as bigint) as vendor_key
         , r.promotion_group_code
+        , cast(null as string) as bc_coupon_id
+        , cast(null as string) as generic_coupon_code
         , cast(null as timestamp) as effective_start_datetime
         , cast(null as timestamp) as effective_end_datetime
         , 1 as version_number

@@ -6,13 +6,19 @@ models:
       FACT_DISCOUNT_APPLICATION (EDW-65). One row per discount component on a posted invoice line.
       See README.md for the D365 profiling results and open decisions. Decision F4a group-rate lines
       classify as TRADE_AGREEMENT and key to the F4A-n promotions on dim_promotion (rate table in the
-      discount_group_rate seed).
+      discount_group_rate seed). EDW-33: on an invoice line whose D365 order came from BigCommerce
+      (SalesTable.REVINTEGRATIONID) and that has no D365 agreement or F4a match, the line discount is split
+      into one row per BigCommerce discount on the same order and product (source_system BigCommerce),
+      pro rata to the BigCommerce amounts, so the rows still sum to the D365 line discount.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns:
               - d365_invoice_rec_id
               - discount_source_field
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "discount_source_field in ('LINEDISC', 'ENDDISC') or discount_source_field like 'BC:%'"
     columns:
       - name: discount_line_key
         tests: [is_valid_key]
@@ -30,11 +36,23 @@ models:
       - name: d365_invoice_rec_id
         tests: [not_null]
       - name: discount_source_field
+        description: >
+          LINEDISC or ENDDISC on D365 rows. On BigCommerce rows, 'BC:' plus the order_product_discount id
+          (a promotion id, coupon, total-coupon or manual-discount) and, for coupons, ':' plus the code.
+        tests:
+          - not_null
+      - name: source_system
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['LINEDISC', 'ENDDISC']
+                values: ['D365', 'BigCommerce']
+      - name: coupon_code
+        description: BigCommerce order_product_discount.code on COUPON rows; NULL otherwise.
+      - name: bc_promotion_id
+        description: BigCommerce promotion id (order_product_discount.id when numeric) on BigCommerce promotion rows.
+      - name: bc_coupon_id
+        description: BigCommerce coupon id from order_coupon (store + order + code) on COUPON rows; resolves promotion_key.
       # EDW-132 section 3: every date key relates to dim_date, at warn first (same as the sales facts on EDW-59).
       - name: invoice_date_key
         tests:

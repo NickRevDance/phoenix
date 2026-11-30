@@ -17,6 +17,8 @@ with d365_contractual_pricing as (
         , 'Company' as funding_source_default  -- NEEDS CONFIRMATION: assumes trade agreements are company-funded customer pricing, not a vendor rebate -- override via promotion_enrichment if Finance says otherwise
         , cast(null as bigint) as vendor_key
         , cast(null as string) as promotion_group_code  -- Open Decision D4: pending Marketing-maintained rollup
+        , cast(null as string) as bc_coupon_id
+        , cast(null as string) as generic_coupon_code
         , 'silver_d365_price_disc_table_sales' as record_source
 
     from {{ ref('silver_d365_price_disc_table_sales') }} p
@@ -43,23 +45,61 @@ manual_seed as (
         , m.funding_source_default
         , cast(m.vendor_key as bigint) as vendor_key
         , m.promotion_group_code
+        , cast(null as string) as bc_coupon_id
+        , cast(null as string) as generic_coupon_code
         , 'promotion_manual' as record_source
 
     from {{ ref('promotion_manual') }} m
 
 ),
 
--- BigCommerce promotions/coupons: EDW-33 Fivetran connector scope has not been
--- confirmed to include the Promotions/Coupons objects, and no such table
--- exists in the warehouse yet (bc.RevCashCoupons is a per-customer cash-coupon
--- balance ledger, not a promotion definition -- not a match). Not sourced this
--- pass; see README.md for the row-load path once EDW-33 lands.
+bigcommerce_coupon as (
+
+    -- One row per coupon per storefront. Promotion-engine definitions are not in the Fivetran connector, so
+    -- a 'promotion' type coupon carries its code here and its terms stay on the BigCommerce promotion.
+    select
+          'BigCommerce' as source_system
+        , c.store_code as source_storefront_code
+        , cast(c.id as string) as source_promotion_id
+        , c.code as promotion_code
+        , coalesce(c.name, c.code) as promotion_name
+        , cast(null as string) as promotion_description
+        , 'MARKETING_PROMOTION' as promotion_class
+        , case c.type
+            when 'percentage_discount' then 'PERCENT_OFF'
+            when 'per_item_discount' then 'AMOUNT_OFF'
+            when 'per_total_discount' then 'AMOUNT_OFF'
+            when 'free_shipping' then 'FREE_SHIPPING'
+          end as promotion_mechanism  -- NULL on 'promotion' coupons: the mechanism is on the BigCommerce promotion, which is not landed
+        , case when c.type = 'free_shipping' then 'FREE_SHIPPING' else 'COUPON' end as discount_type_default
+        , case
+            when c.type = 'percentage_discount' then {{ amount('c.amount / 100') }}
+            when c.type in ('per_item_discount', 'per_total_discount') then {{ amount('c.amount') }}
+          end as discount_value
+        , case
+            when c.type = 'percentage_discount' then 'PERCENT'
+            when c.type in ('per_item_discount', 'per_total_discount') then 'AMOUNT'
+          end as discount_value_unit
+        , c.created_date as promotion_start_date  -- coupons carry no start date; the creation date stands in
+        , c.expires_date as promotion_end_date
+        , 'Company' as funding_source_default
+        , cast(null as bigint) as vendor_key
+        , cast(null as string) as promotion_group_code  -- Open Decision D4
+        , cast(c.id as string) as bc_coupon_id
+        , c.code as generic_coupon_code
+        , 'silver_bigcommerce_coupon' as record_source
+
+    from {{ ref('silver_bigcommerce_coupon') }} c
+
+),
 
 unioned as (
 
     select * from d365_contractual_pricing
     union all
     select * from manual_seed
+    union all
+    select * from bigcommerce_coupon
 
 ),
 
@@ -82,6 +122,8 @@ enriched as (
         , coalesce(e.funding_source_default_override, u.funding_source_default) as funding_source_default
         , coalesce(cast(e.vendor_key_override as bigint), u.vendor_key) as vendor_key
         , coalesce(e.promotion_group_code_override, u.promotion_group_code) as promotion_group_code
+        , u.bc_coupon_id
+        , u.generic_coupon_code
         , u.record_source
 
     from unioned u

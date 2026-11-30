@@ -51,6 +51,26 @@ models:
       - name: store_code
         description: Storefront the row came from (US, CA, TT), from the source schema.
         data_tests: [not_null]
+  - name: silver_bigcommerce_coupon
+    description: "BigCommerce coupon (legacy coupon codes and codes attached to a promotion), all live stores unioned (store_code US / CA / TT). Feeds DIM_PROMOTION. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - store_code
+              - id
+    columns:
+      - name: store_code
+        description: Storefront the row came from (US, CA, TT), from the source schema.
+        data_tests: [not_null]
+      - name: amount
+        description: coupon.amount cast to decimal. Percent for percentage_discount, currency amount for per_item_discount / per_total_discount, 0 for promotion and free_shipping coupons.
+      - name: min_purchase
+        description: coupon.min_purchase cast to decimal.
+      - name: created_date
+        description: coupon.date_created converted from UTC to the store's timezone (store.timezone_name), as a date.
+      - name: expires_date
+        description: coupon.expires (RFC 2822 text, blank when the coupon never expires) parsed and converted to the store's timezone, as a date. NULL when blank.
   - name: silver_bigcommerce_order_coupon
     description: "BigCommerce order_coupon, all live stores unioned (store_code US / CA / TT). Coupon codes applied to an order. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
     data_tests:

@@ -161,12 +161,150 @@ promotion as (
 
           d.promotion_key
         , d.source_system
+        , coalesce(d.source_storefront_code, 'NA') as source_storefront_code
         , d.source_promotion_id
 
     from {{ ref('dim_promotion') }} d
 
     where d.version_number = 1  -- fact key resolution house rule: latest version, not is_current_row
-      and d.source_system in ('D365', 'Manual Seed')  -- Manual Seed carries the F4a group-rate promotions
+      and d.source_system in ('D365', 'Manual Seed', 'BigCommerce')  -- Manual Seed carries the F4a group-rate promotions
+
+),
+
+bc_order as (
+
+    -- D365 order to BigCommerce order, from SalesTable.REVINTEGRATIONID
+    select
+
+          s.SALESID
+        , s.bigcommerce_store_code
+        , s.bigcommerce_order_id
+
+    from {{ ref('silver_d365_sales_table') }} s
+
+    where s.bigcommerce_order_id is not null
+
+),
+
+bc_component as (
+
+    -- BigCommerce discounts per order + product: one row per discount (promotion id, coupon code or manual discount),
+    -- pooled across the order's lines for the same product so it matches the invoice line's grain.
+    select
+
+          l.store_code
+        , l.bigcommerce_order_id
+        , l.product_key
+        , case when d.code is not null then concat('BC:', d.id, ':', d.code) else concat('BC:', d.id) end as discount_source_field
+        , d.id as bc_discount_id
+        , d.code as coupon_code
+        , d.target as bc_discount_target
+        , max(d.name) as bc_discount_name
+        , min(oc.coupon_id) as bc_coupon_id
+        , sum(d.amount) as bc_discount_amount
+
+    from {{ ref('silver_bigcommerce_order_product_discount') }} d
+
+    inner join {{ ref('fact_bigcommerce_order_line') }} l
+        on d.store_code = l.store_code
+        and d.order_product_id = l.bigcommerce_order_line_id
+
+    left join {{ ref('silver_bigcommerce_order_coupon') }} oc
+        on d.store_code = oc.store_code
+        and l.bigcommerce_order_id = oc.order_id
+        and d.code = oc.code
+
+    where l.product_key <> '-1'
+      and d.amount <> 0
+
+    group by
+          l.store_code
+        , l.bigcommerce_order_id
+        , l.product_key
+        , d.id
+        , d.code
+        , d.target
+
+),
+
+bc_candidate as (
+
+    -- A line discount with no D365 agreement or F4a match is split across the BigCommerce discounts on the same order
+    -- and product. A D365 agreement or F4a match keeps priority, so the F4 baseline is unchanged.
+    select
+
+          p.sales_invoice_key
+        , p.line_discount_amount
+        , c.store_code
+        , c.discount_source_field
+        , c.bc_discount_id
+        , c.coupon_code
+        , c.bc_discount_target
+        , c.bc_discount_name
+        , c.bc_coupon_id
+        , c.bc_discount_amount
+        , sum(c.bc_discount_amount) over (partition by p.sales_invoice_key) as bc_pool_amount
+
+    from parent p
+
+    inner join bc_order o
+        on p.order_id = o.SALESID
+
+    inner join bc_component c
+        on o.bigcommerce_store_code = c.store_code
+        and o.bigcommerce_order_id = c.bigcommerce_order_id
+        and p.product_key = c.product_key
+
+    left join matched m
+        on p.sales_invoice_key = m.sales_invoice_key
+        and m.rn = 1
+
+    left join group_rate g
+        on p.sales_invoice_key = g.sales_invoice_key
+        and g.rn = 1
+
+    where p.line_discount_amount <> 0
+      and m.sales_invoice_key is null
+      and g.sales_invoice_key is null
+
+),
+
+bc_alloc as (
+
+    -- pro rata to the BigCommerce amounts; the largest component takes the rounding remainder (bc_split), so the
+    -- split always sums to the D365 line discount and the reconciliation gate holds
+    select
+
+          a.sales_invoice_key
+        , a.line_discount_amount
+        , a.store_code
+        , a.discount_source_field
+        , a.bc_discount_id
+        , a.coupon_code
+        , a.bc_discount_target
+        , a.bc_discount_name
+        , a.bc_coupon_id
+        , {{ amount('a.line_discount_amount * a.bc_discount_amount / a.bc_pool_amount') }} as alloc_amount
+        , row_number() over (partition by a.sales_invoice_key order by abs(a.bc_discount_amount) desc, a.discount_source_field) as size_rank
+        , row_number() over (partition by a.sales_invoice_key order by a.bc_discount_target = 'order', a.discount_source_field) as stack_position
+
+    from bc_candidate a
+
+    where a.bc_pool_amount <> 0
+
+),
+
+bc_split as (
+
+    select
+
+          a.*
+        , case when a.size_rank = 1
+               then a.alloc_amount + (a.line_discount_amount - sum(a.alloc_amount) over (partition by a.sales_invoice_key))
+               else a.alloc_amount
+          end as discount_amount
+
+    from bc_alloc a
 
 ),
 
@@ -184,6 +322,12 @@ components as (
         , m.agreement_recid
         , coalesce(m.agreement_disc_group, g.customer_disc_group) as agreement_disc_group
         , coalesce(pr.promotion_key, -1) as promotion_key
+        , 'D365' as source_system
+        , cast(null as string) as coupon_code
+        , cast(null as string) as discount_reason
+        , cast(null as string) as bc_promotion_id
+        , cast(null as string) as bc_coupon_id
+        , 'fact_sales_invoice + silver_d365_price_disc_table_sales' as record_source_table
 
     from parent p
 
@@ -200,6 +344,45 @@ components as (
         and pr.source_promotion_id = coalesce(m.promotion_source_id, g.promotion_source_id)
 
     where p.line_discount_amount <> 0
+      and p.sales_invoice_key not in (select s.sales_invoice_key from bc_split s)
+
+    union all
+
+    -- BigCommerce components of a line discount (EDW-33): coupons resolve to their DIM_PROMOTION coupon row,
+    -- manual discounts to NO_PROMOTION, promotion-engine discounts to UNKNOWN (no promotion master is landed)
+    select
+
+          s.sales_invoice_key
+        , s.stack_position as discount_sequence
+        , s.discount_source_field
+        , case
+            when s.coupon_code is not null then 'COUPON'
+            when s.bc_discount_id = 'manual-discount' then 'MANUAL_OVERRIDE'
+            when s.bc_discount_target = 'order' then 'HEADER_DISCOUNT'
+            else 'LINE_DISCOUNT'
+          end as discount_type
+        , s.discount_amount
+        , cast(null as decimal(38,6)) as base_amount_before_discount  -- set in based from the stack order
+        , cast(null as bigint) as agreement_recid
+        , cast(null as string) as agreement_disc_group
+        , case
+            when s.coupon_code is not null then coalesce(pr.promotion_key, -1)
+            when s.bc_discount_id = 'manual-discount' then cast(0 as bigint)
+            else cast(-1 as bigint)
+          end as promotion_key
+        , 'BigCommerce' as source_system
+        , s.coupon_code
+        , case when s.bc_discount_id = 'manual-discount' then s.bc_discount_name end as discount_reason
+        , case when s.bc_discount_id rlike '^[0-9]+$' then s.bc_discount_id end as bc_promotion_id
+        , cast(s.bc_coupon_id as string) as bc_coupon_id
+        , 'fact_sales_invoice + silver_bigcommerce_order_product_discount' as record_source_table
+
+    from bc_split s
+
+    left join promotion pr
+        on pr.source_system = 'BigCommerce'
+        and pr.source_storefront_code = s.store_code
+        and pr.source_promotion_id = cast(s.bc_coupon_id as string)
 
     union all
 
@@ -215,10 +398,35 @@ components as (
         , cast(null as bigint) as agreement_recid
         , cast(null as string) as agreement_disc_group
         , cast(0 as bigint) as promotion_key
+        , 'D365' as source_system
+        , cast(null as string) as coupon_code
+        , cast(null as string) as discount_reason
+        , cast(null as string) as bc_promotion_id
+        , cast(null as string) as bc_coupon_id
+        , 'fact_sales_invoice' as record_source_table
 
     from parent p
 
     where coalesce(p.header_discount_allocated, 0) <> 0
+
+),
+
+based as (
+
+    -- stack base (spec section 7): the first discount is taken off the gross line, each later one off what the earlier left
+    select
+
+          c.sales_invoice_key
+        , c.discount_source_field
+        , coalesce(
+              c.base_amount_before_discount
+            , p.gross_sales_amount - coalesce(sum(c.discount_amount) over (partition by c.sales_invoice_key order by c.discount_sequence rows between unbounded preceding and 1 preceding), 0)
+          ) as base_amount_before_discount
+
+    from components c
+
+    inner join parent p
+        on c.sales_invoice_key = p.sales_invoice_key
 
 ),
 
@@ -227,12 +435,12 @@ final as (
     select
 
     -- Core ID
-          {{ generate_surrogate_key(['p.d365_invoice_rec_id', 'c.discount_source_field', "'D365'"]) }} as discount_line_key
+          {{ generate_surrogate_key(['p.d365_invoice_rec_id', 'c.discount_source_field', 'c.source_system']) }} as discount_line_key
         , p.invoice_id
         , p.invoice_line_number
         , c.discount_sequence
         , c.discount_source_field
-        , 'D365' as source_system
+        , c.source_system
         , p.d365_invoice_rec_id
 
     -- Lineage
@@ -256,16 +464,16 @@ final as (
     -- Classification
         , c.discount_type
         , cast(null as string) as discount_subtype
-        , cast(null as string) as discount_reason  -- spec 1.2: only populated on promotion_key = 0 rows; none in D365 source
+        , c.discount_reason  -- spec 1.2: only on promotion_key = 0 rows (BigCommerce manual discounts)
         , count(*) over (partition by c.sales_invoice_key) > 1 as is_stacked_flag
         , c.discount_sequence as stack_position
 
     -- Amounts
         , {{ amount('c.discount_amount') }} as discount_amount
-        , cast(case when c.base_amount_before_discount <> 0 then round(c.discount_amount / c.base_amount_before_discount, 4) end as decimal(9,4)) as discount_pct
+        , cast(case when b.base_amount_before_discount <> 0 then round(c.discount_amount / b.base_amount_before_discount, 4) end as decimal(9,4)) as discount_pct
         , {{ amount('case when p.invoiced_qty <> 0 then c.discount_amount / p.invoiced_qty end') }} as discount_per_unit
         , {{ amount('p.invoiced_qty') }} as quantity
-        , {{ amount('c.base_amount_before_discount') }} as base_amount_before_discount
+        , {{ amount('b.base_amount_before_discount') }} as base_amount_before_discount
 
     -- Funding
         , cast(null as string) as funding_source  -- Source once available: F3 identification method for vendor-funded D365 rows is still open
@@ -273,7 +481,7 @@ final as (
         , cast(null as decimal(19,4)) as revolution_funded_amount  -- Phase 2 per spec
 
     -- Promo Reference
-        , cast(null as string) as coupon_code
+        , c.coupon_code
         , p.transaction_currency_code as discount_currency_code
         , cast(null as decimal(19,8)) as fx_rate_to_usd  -- Phase 2 per spec
         , cast(null as decimal(19,4)) as discount_amount_usd  -- Phase 2 per spec
@@ -281,11 +489,11 @@ final as (
     -- Source Ref
         , cast(c.agreement_recid as string) as d365_discount_id  -- PriceDiscTable RECID of the matched agreement; NULL when unresolved
         , c.agreement_disc_group as d365_price_group
-        , cast(null as string) as bc_promotion_id  -- Source once available: EDW-33 BigCommerce promotions ingestion
-        , cast(null as string) as bc_coupon_id  -- Source once available: EDW-33
+        , c.bc_promotion_id
+        , c.bc_coupon_id
 
     -- Audit
-        , 'fact_sales_invoice + silver_d365_price_disc_table_sales' as record_source_table
+        , c.record_source_table
         , current_timestamp() as etl_insert_datetime
         , current_timestamp() as etl_update_datetime
         , p.etl_source_modified_datetime
@@ -295,6 +503,10 @@ final as (
 
     inner join parent p
         on c.sales_invoice_key = p.sales_invoice_key
+
+    inner join based b
+        on c.sales_invoice_key = b.sales_invoice_key
+        and c.discount_source_field = b.discount_source_field
 
 )
 
