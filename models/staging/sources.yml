@@ -415,6 +415,7 @@ sources:
     tables:
       - name: brand
       - name: category_tree
+      - name: coupon
       - name: customer
       - name: customer_group
       - name: order_coupon
@@ -434,6 +435,7 @@ sources:
     tables:
       - name: brand
       - name: category_tree
+      - name: coupon
       - name: customer
       - name: customer_group
       - name: order_coupon
@@ -453,6 +455,7 @@ sources:
     tables:
       - name: brand
       - name: category_tree
+      - name: coupon
       - name: customer
       - name: customer_group
       - name: order_coupon
@@ -472,6 +475,7 @@ sources:
     tables:
       - name: brand
       - name: category_tree
+      - name: coupon
       - name: customer
       - name: customer_group
       - name: order_coupon

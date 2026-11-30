@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: silver_d365_sales_table
+    description: >
+      D365 SalesTable (order headers), merged from the full BYOD extract each run; an order deleted in D365 is
+      kept and marked is_deleted. Raw columns keep their BYOD names.
+    columns:
+      - name: bigcommerce_store_code
+        description: >
+          BigCommerce storefront the order came from, parsed from REVINTEGRATIONID's prefix: REVDANCE -> US,
+          REVCANADA -> CA, TT -> TT. NULL when REVINTEGRATIONID is blank or carries another prefix (Nimbly, SV-SO).
+          The prefix, not SALESORIGINID, decides the store: Tippi Toes orders post under BigComUSA and call center
+          orders placed on the storefront post under CallCenter.
+      - name: bigcommerce_order_id
+        description: >
+          BigCommerce order id, the number after the last dash of REVINTEGRATIONID (REVDANCE-547013 -> 547013),
+          when bigcommerce_store_code is set. Joins to fact_bigcommerce_order on store_code + bigcommerce_order_id.

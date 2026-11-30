@@ -5,6 +5,8 @@ models:
     description: "Passthrough of phoenix_raw.big_commerce_us.brand."
   - name: bronze_bigcommerce_us_category_tree
     description: "Passthrough of phoenix_raw.big_commerce_us.category_tree."
+  - name: bronze_bigcommerce_us_coupon
+    description: "Passthrough of phoenix_raw.big_commerce_us.coupon."
   - name: bronze_bigcommerce_us_customer
     description: "Passthrough of phoenix_raw.big_commerce_us.customer."
   - name: bronze_bigcommerce_us_customer_group
@@ -35,6 +37,8 @@ models:
     description: "Passthrough of phoenix_raw.big_commerce_ca.brand."
   - name: bronze_bigcommerce_ca_category_tree
     description: "Passthrough of phoenix_raw.big_commerce_ca.category_tree."
+  - name: bronze_bigcommerce_ca_coupon
+    description: "Passthrough of phoenix_raw.big_commerce_ca.coupon."
   - name: bronze_bigcommerce_ca_customer
     description: "Passthrough of phoenix_raw.big_commerce_ca.customer."
   - name: bronze_bigcommerce_ca_customer_group
@@ -65,6 +69,8 @@ models:
     description: "Passthrough of phoenix_raw.big_commerce_tt.brand."
   - name: bronze_bigcommerce_tt_category_tree
     description: "Passthrough of phoenix_raw.big_commerce_tt.category_tree."
+  - name: bronze_bigcommerce_tt_coupon
+    description: "Passthrough of phoenix_raw.big_commerce_tt.coupon."
   - name: bronze_bigcommerce_tt_customer
     description: "Passthrough of phoenix_raw.big_commerce_tt.customer."
   - name: bronze_bigcommerce_tt_customer_group

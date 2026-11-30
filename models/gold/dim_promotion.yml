@@ -6,8 +6,9 @@ models:
       DIM_PROMOTION -- conformed promotion master (SCD Type 2), shared_gold.
       One governed row per source promotion per storefront per SCD2 version:
       D365 trade agreements (promotion_class = CONTRACTUAL_PRICING) and
-      manual seed rows (including the three Decision F4a group-rate rows, F4A-1 to F4A-3) this pass; BigCommerce promotions/coupons pending
-      EDW-33 (see README.md). Precedes FACT_DISCOUNT_APPLICATION by design --
+      manual seed rows (including the three Decision F4a group-rate rows, F4A-1 to F4A-3), and BigCommerce
+      coupons (source_system BigCommerce, one row per coupon per storefront, promotion_class MARKETING_PROMOTION).
+      BigCommerce promotion-engine definitions are not in the Fivetran connector, so they have no rows yet. Precedes FACT_DISCOUNT_APPLICATION by design --
       promotion_key there is Phase 1 NOT NULL, so this dimension and its
       default members (0 = NO_PROMOTION, -1 = UNKNOWN) must exist first.
       Coupon codes are NOT dimension rows -- the degenerate coupon_code
@@ -72,6 +73,10 @@ models:
                 expression: "between 0 and 1"
               config:
                 where: "discount_value_unit = 'PERCENT'"
+      - name: bc_coupon_id
+        description: BigCommerce coupon id on BigCommerce coupon rows (same as source_promotion_id). Not in the change hash.
+      - name: generic_coupon_code
+        description: The coupon code on BigCommerce coupon rows. Not in the change hash.
       - name: discount_value_unit
         tests:
           - accepted_values:
