@@ -69,3 +69,9 @@ models:
     description: "Passthrough of phoenix_raw.salesforce.opportunityfieldhistory (Salesforce prod OpportunityFieldHistory). Empty until field history tracking is enabled on Opportunity fields."
   - name: bronze_sfdc_lead_history
     description: "Passthrough of phoenix_raw.salesforce.leadhistory (Salesforce prod LeadHistory). Status is not a tracked field yet."
+  - name: bronze_sfdc_bc_order_c
+    description: "Passthrough of phoenix_raw.salesforce.bc_order__c (Salesforce prod BC_Order__c: BigCommerce and call-center orders synced into Salesforce)."
+  - name: bronze_sfdc_bc_order_item_c
+    description: "Passthrough of phoenix_raw.salesforce.bc_order_item__c (Salesforce prod BC_Order_Item__c)."
+  - name: bronze_sfdc_bc_product_c
+    description: "Passthrough of phoenix_raw.salesforce.bc_product__c (Salesforce prod BC_Product__c, the BigCommerce catalogue)."
