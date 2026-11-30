@@ -1,0 +1,27 @@
+version: 2
+
+snapshots:
+  - name: silver_snapshot_bridge_customer_identity
+    relation: ref('silver_stage_bridge_customer_identity')
+
+    description: >
+      Type 2 history of BRIDGE_CUSTOMER_IDENTITY. A new version is created when
+      an identity's resolution (customer_key, master_customer_id, match_method,
+      match_confidence, match_rule_version, is_conflict_flag,
+      conflict_customer_key) changes, via identity_change_hash. A source
+      identity that leaves the source closes its open version.
+
+    config:
+      schema: silver_history
+      unique_key: customer_identity_key
+      strategy: check
+      hard_deletes: invalidate
+
+      check_cols:
+        - identity_change_hash
+
+      snapshot_meta_column_names:
+        dbt_valid_from: effective_start_datetime
+        dbt_valid_to: effective_end_datetime
+        dbt_scd_id: row_hash
+        dbt_updated_at: etl_update_datetime

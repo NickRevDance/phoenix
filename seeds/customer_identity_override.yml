@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: customer_identity_override
+    description: >
+      Business-maintained source of record for REF_CUSTOMER_IDENTITY_OVERRIDE
+      (BRIDGE_CUSTOMER_IDENTITY spec v1.0 Sections 3.5 and 8, rule M0). One row
+      per source identity forced to a D365 account, effective-dated with a
+      reason; applied ahead of every match rule. Empty at first load.
+      Effective-dated ref shape: is_active 1/0 stored here, open rows end
+      9999-12-31, one active row per source identity. All columns loaded as
+      string; ref_customer_identity_override casts real types.
+    config:
+      column_types:
+        source_system: string
+        source_identity_type: string
+        source_identity_id: string
+        master_customer_id: string
+        override_reason: string
+        effective_start_date: string
+        effective_end_date: string
+        is_active: string
