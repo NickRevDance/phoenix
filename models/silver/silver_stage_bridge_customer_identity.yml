@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: silver_stage_customer_identity_source
+    description: >
+      One row per in-scope customer identity for BRIDGE_CUSTOMER_IDENTITY
+      (spec v1.0 Section 10, Phase 1): D365 Account, BigCommerce Customer,
+      Salesforce Account (current SCD2 row, not deleted) and Salesforce Contact,
+      plus Klaviyo Profile (brought forward from Phase 3).
+      Email is lower-cased and trimmed before hashing; no clear-text email leaves
+      this model.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_system, source_identity_type, source_identity_id]
+    columns:
+      - name: customer_identity_key
+        description: xxhash64 of source_system, source_identity_type, source_identity_id.
+        tests: [unique, not_null]
+      - name: source_identity_id
+        description: The source's own key verbatim. BigCommerce uses uniquekey (customer_id + store) because customer_id repeats across the US and CA stores.
+        tests: [not_null]
+      - name: source_email_hash
+        description: sha2-256 of lower(trim(email)); NULL when blank.
+      - name: source_email_domain
+        description: Domain part of the cleaned email; NULL when the email has no @.
+      - name: explicit_account_id
+        description: >
+          The D365 account the source record names itself. D365 = ACCOUNTNUM;
+          BigCommerce = first RD[0-9]{6} in notes (M3); Salesforce Account =
+          StudioAccountNumber__c (M2); Salesforce Contact = its AccountId's
+          studio number (M2); Klaviyo Profile = custom_studio_id (M2). Not yet
+          checked against CustTable here.
+      - name: has_parent_link_flag
+        description: Contacts only, 1 when AccountId is populated. Gates M5, which applies to contacts without AccountId.
+
+  - name: silver_stage_bridge_customer_identity
+    description: >
+      Applies the BRIDGE_CUSTOMER_IDENTITY match rules (spec v1.0 Section 8,
+      rule version 1.0) to every identity: M0 override, M1 identity, M2 explicit
+      id (Salesforce studio number, Contact via AccountId, Klaviyo
+      custom_studio_id), M3 BigCommerce notes RD-number, M4 email via a
+      Salesforce studio email (BigCommerce, Klaviyo), M5 email on exactly one
+      D365 account (BigCommerce, Klaviyo, Contacts without AccountId). Every candidate must
+      exist in CustTable. Feeds silver_snapshot_bridge_customer_identity on
+      identity_change_hash.
+    columns:
+      - name: customer_identity_key
+        tests: [unique, not_null]
+      - name: is_excluded_email_flag
+        description: 1 when the email is blank, on identity_email_exclusion, or shared by five or more D365 accounts.
+      - name: customer_key
+        description: xxhash64(master_customer_id, 'D365'), the dim_customer key of the D365 row; -1 when unmatched or ambiguous.
+        tests: [not_null]
+      - name: match_confidence
+        description: Fixed per match_method (spec Section 5).
+      - name: conflict_account_id
+        description: The account a lower-precedence rule found when it differs from the winner (M2 or M3 vs M4 then M5; M4 vs M5). Overrides are never flagged.
+      - name: m3_account_id
+        description: M3 candidate account, kept for v_customer_identity_exceptions.
+      - name: m4_account_id
+        description: M4 candidate when exactly one; m4_candidate_count holds the count.
+      - name: m5_account_id
+        description: M5 candidate when exactly one; m5_candidate_count holds the count.
+      - name: identity_change_hash
+        description: sha2 over the Type 2 resolution columns; the snapshot check column.

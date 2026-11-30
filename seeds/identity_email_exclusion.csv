@@ -1,0 +1,4 @@
+email_domain,exclusion_reason,is_active
+noemail.com,Placeholder address,1
+test.com,Placeholder address,1
+revolutiondance.com,Internal domain,1

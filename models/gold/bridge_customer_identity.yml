@@ -1,0 +1,162 @@
+version: 2
+
+models:
+  - name: bridge_customer_identity
+    description: >
+      BRIDGE_CUSTOMER_IDENTITY (spec v1.0, EDW-108 spec / EDW-116 build). One row
+      per source identity (source_system + source_identity_type +
+      source_identity_id) per SCD2 version, resolving each identity to the
+      governed D365 customer: customer_key is the dim_customer key of the D365
+      row, or -1 when unmatched or ambiguous. Resolution columns are Type 2 from
+      silver_snapshot_bridge_customer_identity; source descriptors are Type 1
+      from the current stage row. Carries no clear-text email, phone or name.
+      Sources: D365 Account, BigCommerce Customer, Salesforce Account and
+      Contact, and Klaviyo Profile (brought forward from Phase 3; resolves on
+      custom_studio_id as an explicit id, then email).
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_identity_key, version_number]
+      - dbt_utils.unique_combination_of_columns:
+          name: bridge_customer_identity_one_current_row_per_business_key
+          arguments:
+            combination_of_columns: [source_system, source_identity_type, source_identity_id]
+          config:
+            where: "is_current_row = 1"
+      - one_current_row_per_key:
+          name: bridge_customer_identity_one_current_row_per_key
+          arguments:
+            key_columns: ['customer_identity_key']
+          config:
+            severity: warn
+      - no_overlapping_effective_periods:
+          name: bridge_customer_identity_no_overlapping_effective_periods
+          arguments:
+            partition_by: ['customer_identity_key']
+            from_column: effective_start_datetime
+            to_column: effective_end_datetime
+          config:
+            severity: warn
+      - dbt_utils.expression_is_true:  # a resolved identity always names its D365 account
+          name: bridge_customer_identity_matched_has_master_id
+          arguments:
+            expression: "master_customer_id is not null"
+          config:
+            where: "customer_key <> -1"
+      - dbt_utils.expression_is_true:  # M1: every D365 account resolves to its own dim_customer row
+          name: bridge_customer_identity_d365_resolves_to_self
+          arguments:
+            expression: "match_method = 'IDENTITY' and customer_key = xxhash64(source_identity_id, 'D365')"
+          config:
+            where: "source_system = 'D365' and is_current_row = 1"
+    columns:
+      - name: customer_identity_key
+        description: xxhash64 of the three-part business key; stable across versions.
+        tests: [not_null]
+      - name: source_system
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['D365', 'BigCommerce', 'Salesforce', 'Klaviyo', 'SiteVibes']
+      - name: source_identity_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Account', 'Customer', 'Contact', 'CustomerUser', 'Profile', 'Member']
+      - name: source_identity_id
+        description: The source's own key verbatim. BigCommerce is uniquekey (customer_id + store).
+        tests: [not_null]
+      - name: source_email_hash
+        description: sha2-256 of the lower-cased, trimmed source email; NULL when blank.
+      - name: source_status
+        description: Salesforce Account_Status__c, or the BigCommerce customer group id as a string. NULL for D365 and Contact.
+      - name: is_excluded_email_flag
+        description: 1 when the email is blank, on REF_IDENTITY_EMAIL_EXCLUSION, or shared by five or more D365 accounts. Excluded emails skip M4 and M5.
+        tests: [not_null]
+      - name: master_customer_id
+        description: D365 CustTable.ACCOUNTNUM the identity resolves to; NULL when unmatched.
+      - name: customer_key
+        description: FK to dim_customer, the D365 row for master_customer_id; -1 Unknown when unmatched or ambiguous. Never NULL.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: buyer_key
+        description: FK to DIM_B2B_BUYER, Phase 2 (EDW-73). NULL until built.
+      - name: match_method
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MANUAL_OVERRIDE', 'EXPLICIT_ID', 'EXPLICIT_NOTE', 'EXPLICIT_PARENT', 'EMAIL_VIA_SALESFORCE', 'EMAIL_EXACT', 'EMAIL_AMBIGUOUS', 'NAME_ADDRESS_FUZZY', 'IDENTITY', 'NONE']
+      - name: match_confidence
+        description: 1.00 override or identity; 0.95 explicit id; 0.90 explicit note; 0.85 email via Salesforce; 0.80 email exact; 0.00 ambiguous or none.
+        tests: [not_null]
+      - name: match_rule_version
+        tests: [not_null]
+      - name: match_datetime
+        description: When this resolution version was first produced.
+      - name: is_conflict_flag
+        description: 1 when a lower-precedence rule found a different single account than the winning rule.
+        tests: [not_null]
+      - name: conflict_customer_key
+        description: dim_customer key of the losing account when is_conflict_flag = 1.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: unmatched_reason
+        description: NO_CANDIDATE, AMBIGUOUS_EMAIL, EXCLUDED_EMAIL, SOURCE_STATUS (Salesforce Account Pending Approval, Denied or Inactive), NOT_YET_LANDED. NULL when matched.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['NO_CANDIDATE', 'AMBIGUOUS_EMAIL', 'EXCLUDED_EMAIL', 'SOURCE_STATUS', 'NOT_YET_LANDED']
+      - name: is_current_row
+        description: 1 when version_number = 1 and effective_end_datetime is null.
+      - name: scd_change_reason
+        description: Initial match, Re-matched (customer_key changed), Match method changed, Conflict changed, or Resolution changed.
+
+  - name: v_bridge_customer_identity_current
+    description: Current rows of bridge_customer_identity without SCD2 controls or hashes. Power BI and the marketing facts join here.
+
+  - name: v_customer_identity_exceptions
+    description: >
+      Current identities with customer_key = -1 or is_conflict_flag = 1, with
+      each rule's candidate account side by side (m3, m4, m5) and a suggested
+      action. Working list for Customer Service and Marketing; resolutions go into
+      the customer_identity_override seed.
+
+  - name: v_metrics_customer_identity
+    description: >
+      Match-rate metrics per source_system and source_identity_type (Marketing
+      data quality panel, BS-302): identities, matched, match_rate, counts by
+      match_method and unmatched_reason, conflicts, plus two BigCommerce
+      duplicate measures. Point-in-time as of metric_date.
+
+  - name: ref_identity_email_exclusion
+    description: REF_IDENTITY_EMAIL_EXCLUSION -- email domains excluded from the email match rules (M4 / M5). Typed from the identity_email_exclusion seed.
+    columns:
+      - name: email_domain
+        tests: [unique, not_null]
+
+  - name: ref_customer_identity_override
+    description: REF_CUSTOMER_IDENTITY_OVERRIDE -- manual identity resolutions (rule M0), effective-dated. Typed from the customer_identity_override seed.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          name: ref_customer_identity_override_one_active_row
+          arguments:
+            combination_of_columns: [source_system, source_identity_type, source_identity_id]
+          config:
+            where: "is_active = 1"
+    columns:
+      - name: master_customer_id
+        tests: [not_null]
+      - name: effective_start_date
+        tests: [not_null]
+      - name: effective_end_date
+        tests: [not_null]

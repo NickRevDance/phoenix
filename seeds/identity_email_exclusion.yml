@@ -1,0 +1,16 @@
+version: 2
+
+seeds:
+  - name: identity_email_exclusion
+    description: >
+      Business-maintained source of record for REF_IDENTITY_EMAIL_EXCLUSION
+      (BRIDGE_CUSTOMER_IDENTITY spec v1.0 Section 8). One row per email domain
+      that never takes part in the email match rules (M4 / M5). Blank emails and
+      any email shared by five or more D365 accounts are excluded by rule in
+      silver_stage_bridge_customer_identity, not listed here. All columns loaded
+      as string; ref_identity_email_exclusion casts real types.
+    config:
+      column_types:
+        email_domain: string
+        exclusion_reason: string
+        is_active: string

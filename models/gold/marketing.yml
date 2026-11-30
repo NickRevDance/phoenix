@@ -1,0 +1,245 @@
+version: 2
+
+models:
+  - name: dim_marketing_event_type
+    description: >
+      Klaviyo metric (event type) catalog, one row per metric, with the message event type used for performance
+      reporting and whether it is the conversion metric (var klaviyo_conversion_metric_id, Order Confirmation).
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: marketing_event_type_key
+        description: xxhash64(metric id).
+        data_tests: [not_null, unique]
+      - name: message_event_type
+        description: >
+          Derived from metric name: received, opened, clicked, bounced, failed (Dropped Email / failed SMS),
+          skipped, unsubscribed, spam_complaint. NULL for non-message metrics (orders, site, forms).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['received', 'opened', 'clicked', 'bounced', 'failed', 'skipped', 'unsubscribed', 'spam_complaint']
+      - name: message_channel
+        description: Derived from metric name (email, sms, push, whatsapp); NULL for non-message metrics.
+      - name: is_conversion_metric
+        description: True for the metric whose id is var klaviyo_conversion_metric_id.
+
+  - name: dim_campaign
+    description: >
+      One row per Klaviyo campaign: status, send channel and time, subject and sender (first message), included and
+      excluded audiences, and tags. A campaign with more than one message is an A/B test (is_ab_test).
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: campaign_key
+        description: xxhash64(campaign id).
+        data_tests: [not_null, unique]
+      - name: send_channel
+        description: Distinct campaign message channels, comma-joined (email, sms).
+      - name: send_datetime_utc
+        description: campaign.send_time, falling back to the earliest message send time.
+      - name: included_audience_names
+        description: Names of the lists and segments the campaign was sent to (campaign_list included).
+      - name: tag_names
+        description: Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday).
+
+  - name: dim_marketing_flow
+    description: One row per Klaviyo flow (automation) with status, trigger type, channels, message count and tags.
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: marketing_flow_key
+        description: xxhash64(flow id).
+        data_tests: [not_null, unique]
+
+  - name: dim_marketing_flow_message
+    description: >
+      One row per flow message (one per flow send step) with its flow, channel, subject, sender, transactional flag
+      and the step's UTM parameters.
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: marketing_flow_message_key
+        description: xxhash64(flow message id).
+        data_tests: [not_null, unique]
+      - name: marketing_flow_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_flow')
+                field: marketing_flow_key
+
+  - name: dim_audience
+    description: >
+      Klaviyo lists and segments in one dimension (audience_type), with tags and current member count. Member
+      counts come from Fivetran's membership tables, where removals only apply at the weekly re-sync.
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: audience_key
+        description: xxhash64(audience_type, id).
+        data_tests: [not_null, unique]
+      - name: audience_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['list', 'segment']
+
+  - name: dim_marketing_profile
+    description: >
+      One row per Klaviyo profile: identity and join keys (email, external_id = BigCommerce customer id,
+      customer_code = D365 customer account), email and SMS consent, suppression, list/segment counts and
+      Klaviyo predictive analytics. Email is the cross-stack join key to BigCommerce and Salesforce.
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: marketing_profile_key
+        description: xxhash64(profile id).
+        data_tests: [not_null, unique]
+      - name: email
+        description: Lower-cased and trimmed in silver.
+      - name: email_domain
+        description: Part of email after the @.
+      - name: customer_code
+        description: Profile custom property customer_code (D365 customer account, e.g. RD120401).
+      - name: country
+        description: person.country with stray quotes removed.
+      - name: is_suppressed
+        description: True when the profile is in global_exclusion (suppressed from email marketing).
+      - name: historic_clv
+        description: Klaviyo predictive analytics (person.predictive_analytics_historic_clv); Klaviyo only scores profiles with enough order history, so it is null for many profiles.
+
+  - name: fact_marketing_event
+    description: >
+      One row per Klaviyo event (sends, opens, clicks, bounces, unsubscribes, site activity, orders). Each event is
+      credited to the campaign or flow message that sent it, or for conversions, unsubscribes and site events to the
+      message Klaviyo attributes it to (Klaviyo's attribution window). Dates are in the Klaviyo account timezone.
+    columns:
+      - name: source_system
+        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['klaviyo']
+      - name: event_id
+        data_tests: [not_null, unique]
+      - name: marketing_event_type_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_event_type')
+                field: marketing_event_type_key
+      - name: marketing_profile_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_profile')
+                field: marketing_profile_key
+              config:
+                severity: warn
+      - name: credited_message_type
+        description: campaign or flow; NULL when the event has no sending or attributed message.
+      - name: campaign_key
+        description: xxhash64(campaign id) of the sending or attributed campaign; NULL when not campaign-credited.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+              config:
+                severity: warn
+      - name: marketing_flow_message_key
+        description: xxhash64(flow message id) of the sending or attributed flow message; NULL when not flow-credited.
+      - name: is_attributed_event
+        description: True when the event is credited through Klaviyo attribution rather than being a message event itself.
+      - name: conversion_value
+        description: property_value on the conversion metric (attributed revenue when the event is credited to a message).
+      - name: d365_sales_order_id
+        description: property_order_id (D365 sales order, on Order Confirmation events).
+      - name: event_items
+        description: property_items as text (the order or cart items list Klaviyo receives, JSON).
+      - name: bigcommerce_order_id
+        description: BigCommerce order id, from the event id prefix on BigCommerce order events.
+      - name: is_machine_open
+        description: property_machine_open (Apple Mail Privacy Protection auto-open); false when absent. Event property columns are cast to fixed types here because Fivetran widens their source types as new values arrive.
+      - name: is_bot_click
+        description: property_bot_click; false when absent.
+      - name: source_synced_datetime
+        description: Fivetran _fivetran_synced, the incremental cursor.
+
+  - name: fact_campaign_performance
+    description: >
+      One row per campaign that has events: recipients, delivered, unique opens and clicks (with Apple MPP machine
+      opens and bot clicks removed in the human_* columns), bounces, failed, unsubscribes, spam complaints,
+      conversions and attributed revenue, with Klaviyo-style rates. Rebuilt from fact_marketing_event, so it will not
+      tie exactly to the Klaviyo UI (Klaviyo's Reporting API campaign report is not available through Fivetran).
+    columns:
+      - name: campaign_key
+        data_tests: [not_null, unique]
+      - name: delivered
+        description: recipients - bounces.
+      - name: open_rate
+        description: opens_unique / delivered. Inflated by Apple MPP; use human_open_rate or click_rate as the KPI.
+      - name: conversion_value
+        description: Sum of conversion-metric value attributed to the campaign.
+
+  - name: fact_marketing_flow_performance_daily
+    description: >
+      One row per flow message per day (account timezone) with the same counts and rates as the campaign fact.
+      Unique counts are within the day, so they cannot be summed across days.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - flow_message_id
+              - event_date
+    columns:
+      - name: marketing_flow_performance_daily_key
+        data_tests: [not_null, unique]
+
+  - name: fact_audience_size_daily
+    description: >
+      Daily snapshot of every list and segment's member count as of the end of snapshot_date (account timezone; the
+      nightly run lands just after midnight and labels the day that just closed). Lists also
+      get members_added (joined that day) and members_removed (prior count + added - current). History starts the
+      first day this model runs; full_refresh is disabled so a rebuild keeps it.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - snapshot_date
+              - audience_key
+
+  - name: fact_marketing_flow_cohort_conversion
+    description: >
+      One row per flow and monthly cohort (month of the profile's first message from the flow): recipients and the
+      share who placed a BigCommerce sale order (joined by email) within 90 and 180 days, with that revenue in USD.
+      is_complete_90d / is_complete_180d flag cohorts whose window has fully elapsed.
+    columns:
+      - name: marketing_flow_cohort_key
+        data_tests: [not_null, unique]
