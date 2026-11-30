@@ -1,0 +1,94 @@
+with
+
+audience as (
+
+    select
+          'list'                                                                as audience_type
+        , l.id                                                                  as audience_id
+        , l.list_name                                                           as audience_name
+        , cast(null as string)                                                  as segment_definition
+        , l.created
+        , l.updated
+    from {{ ref('silver_klaviyo_list') }} l
+
+    union all
+
+    select
+          'segment'                                                             as audience_type
+        , s.id                                                                  as audience_id
+        , s.name                                                                as audience_name
+        , s.definition                                                          as segment_definition
+        , s.created
+        , s.updated
+    from {{ ref('silver_klaviyo_segment') }} s
+
+),
+
+members as (
+
+    select
+          'list'                                                                as audience_type
+        , lp.list_id                                                            as audience_id
+        , count(*)                                                              as member_count
+    from {{ ref('silver_klaviyo_list_person') }} lp
+    group by lp.list_id
+
+    union all
+
+    select
+          'segment'                                                             as audience_type
+        , sp.segment_id                                                         as audience_id
+        , count(*)                                                              as member_count
+    from {{ ref('silver_klaviyo_segment_person') }} sp
+    group by sp.segment_id
+
+),
+
+tags as (
+
+    select
+          'list'                                                                as audience_type
+        , lt.list_id                                                            as audience_id
+        , array_sort(collect_set(t.name))                                       as tag_names
+    from {{ ref('silver_klaviyo_list_tag') }} lt
+    inner join {{ ref('silver_klaviyo_tags') }} t
+        on t.id = lt.tag_id
+    group by lt.list_id
+
+    union all
+
+    select
+          'segment'                                                             as audience_type
+        , st.segment_id                                                         as audience_id
+        , array_sort(collect_set(t.name))                                       as tag_names
+    from {{ ref('silver_klaviyo_segment_tag') }} st
+    inner join {{ ref('silver_klaviyo_tags') }} t
+        on t.id = st.tag_id
+    group by st.segment_id
+
+),
+
+final as (
+
+    select
+          xxhash64(a.audience_type, a.audience_id)                              as klaviyo_audience_key
+        , a.audience_type
+        , a.audience_id
+        , a.audience_name
+        , a.segment_definition
+        , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
+        , coalesce(m.member_count, 0)                                           as current_member_count
+        , a.created                                                             as audience_created_datetime_utc
+        , a.updated                                                             as audience_updated_datetime_utc
+        , {{ audit_columns() }}
+    from audience a
+    left join members m
+        on m.audience_type = a.audience_type
+        and m.audience_id = a.audience_id
+    left join tags tg
+        on tg.audience_type = a.audience_type
+        and tg.audience_id = a.audience_id
+
+)
+
+select * from final

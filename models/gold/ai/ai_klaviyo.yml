@@ -53,3 +53,25 @@ models:
     description: "Klaviyo tag_group for the AI data mart; straight copy of silver_klaviyo_tag_group."
   - name: ai_klaviyo_tags
     description: "Klaviyo tags for the AI data mart; straight copy of silver_klaviyo_tags."
+  - name: ai_dim_klaviyo_metric
+    description: "Curated Klaviyo metric catalog with message event type and conversion flag for the AI data mart: straight copy of gold dim_klaviyo_metric."
+  - name: ai_dim_klaviyo_campaign
+    description: "Curated Klaviyo campaigns (channel, send time, subject, audiences, tags) for the AI data mart: straight copy of gold dim_klaviyo_campaign."
+  - name: ai_dim_klaviyo_flow
+    description: "Curated Klaviyo flows (status, trigger, tags) for the AI data mart: straight copy of gold dim_klaviyo_flow."
+  - name: ai_dim_klaviyo_flow_message
+    description: "Curated Klaviyo flow messages (flow, channel, subject, UTM) for the AI data mart: straight copy of gold dim_klaviyo_flow_message."
+  - name: ai_dim_klaviyo_audience
+    description: "Curated Klaviyo lists and segments (tags, current member count) for the AI data mart: straight copy of gold dim_klaviyo_audience."
+  - name: ai_dim_klaviyo_profile
+    description: "Curated Klaviyo profiles (email, consent, suppression, join keys, predictive analytics) for the AI data mart: straight copy of gold dim_klaviyo_profile."
+  - name: ai_fact_klaviyo_event
+    description: "Curated Klaviyo events credited to campaigns and flow messages for the AI data mart: straight copy of gold fact_klaviyo_event."
+  - name: ai_fact_klaviyo_campaign_performance
+    description: "Curated Klaviyo campaign performance (recipients, opens, clicks, conversions, revenue, rates) for the AI data mart: straight copy of gold fact_klaviyo_campaign_performance."
+  - name: ai_fact_klaviyo_flow_message_daily
+    description: "Curated Klaviyo flow message performance by day for the AI data mart: straight copy of gold fact_klaviyo_flow_message_daily."
+  - name: ai_fact_klaviyo_audience_daily
+    description: "Curated Daily Klaviyo list and segment size snapshots for the AI data mart: straight copy of gold fact_klaviyo_audience_daily."
+  - name: ai_fact_klaviyo_flow_cohort_conversion
+    description: "Curated Klaviyo flow cohort conversion to BigCommerce orders at 90/180 days for the AI data mart: straight copy of gold fact_klaviyo_flow_cohort_conversion."

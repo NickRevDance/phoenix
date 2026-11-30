@@ -84,6 +84,10 @@ vars:
   # 2D4 is pre-launch: add '2d4' here and its bronze models at launch.
   bigcommerce_stores: ['us', 'ca', 'tt']
 
+  # Klaviyo metric counted as a conversion (attributed revenue, conversion rate). Order Confirmation is the
+  # all-channel D365 order event marketing reports on; Placed Order (Xd7Kd4) is BigCommerce web orders only.
+  klaviyo_conversion_metric_id: 'Ujfswt'
+
   # EDW-117 item 11 (Inventory spec v2.6, Section 2.1): D365 service items that carry a
   # stock quantity but are not inventory positions and will never be in DIM_PRODUCT.
   # Catalog items (CAT-*) are excluded by pattern in the model. Add here, not in SQL.

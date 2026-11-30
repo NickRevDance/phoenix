@@ -1,0 +1,106 @@
+with
+
+campaign as (
+
+    select c.*
+    from {{ ref('silver_klaviyo_campaign') }} c
+
+),
+
+message as (
+
+    select
+          cm.campaign_id
+        , count(*)                                                              as message_count
+        , array_join(array_sort(collect_set(lower(cm.channel))), ', ')          as send_channel
+        , min_by(cm.content_subject, cm.created)                                as subject_line
+        , min_by(cm.content_preview_text, cm.created)                           as preview_text
+        , min_by(cm.content_from_email, cm.created)                             as from_email
+        , min_by(cm.content_from_label, cm.created)                             as from_label
+        , min(st.datetime)                                                      as message_send_datetime
+    from {{ ref('silver_klaviyo_campaign_message') }} cm
+    left join {{ ref('silver_klaviyo_campaign_message_send_time') }} st
+        on st.campaign_message_id = cm.id
+    group by cm.campaign_id
+
+),
+
+audience as (
+
+    select
+          cl.campaign_id
+        , cl.list_included_or_excluded
+        , cl.list_id
+        , coalesce(l.list_name, s.name)                                         as audience_name
+    from {{ ref('silver_klaviyo_campaign_list') }} cl
+    left join {{ ref('silver_klaviyo_list') }} l
+        on l.id = cl.list_id
+    left join {{ ref('silver_klaviyo_segment') }} s
+        on s.id = cl.list_id
+
+),
+
+audience_rollup as (
+
+    select
+          a.campaign_id
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'included' then a.list_id end))        as included_audience_ids
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'included' then a.audience_name end))  as included_audience_names
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'excluded' then a.list_id end))        as excluded_audience_ids
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'excluded' then a.audience_name end))  as excluded_audience_names
+    from audience a
+    group by a.campaign_id
+
+),
+
+tags as (
+
+    select
+          ct.campaign_id
+        , array_sort(collect_set(t.name))                                       as tag_names
+    from {{ ref('silver_klaviyo_campaign_tag') }} ct
+    inner join {{ ref('silver_klaviyo_tags') }} t
+        on t.id = ct.tag_id
+    group by ct.campaign_id
+
+),
+
+final as (
+
+    select
+          xxhash64(c.id)                                                        as klaviyo_campaign_key
+        , c.id                                                                  as campaign_id
+        , c.name                                                                as campaign_name
+        , c.status                                                              as campaign_status
+        , coalesce(c.archived, false)                                           as is_archived
+        , msg.send_channel
+        , coalesce(msg.message_count, 0)                                        as message_count
+        , coalesce(msg.message_count, 0) > 1                                    as is_ab_test
+        , msg.subject_line
+        , msg.preview_text
+        , msg.from_email
+        , msg.from_label
+        , coalesce(c.send_time, msg.message_send_datetime)                      as send_datetime_utc
+        , c.scheduled                                                           as scheduled_datetime_utc
+        , c.send_strategy_method
+        , c.send_option_use_smart_sending                                       as is_smart_sending
+        , c.tracking_options_is_add_utm                                         as is_utm_tracking_added
+        , coalesce(ar.included_audience_ids, cast(array() as array<string>))                           as included_audience_ids
+        , coalesce(ar.included_audience_names, cast(array() as array<string>))                         as included_audience_names
+        , coalesce(ar.excluded_audience_ids, cast(array() as array<string>))                           as excluded_audience_ids
+        , coalesce(ar.excluded_audience_names, cast(array() as array<string>))                         as excluded_audience_names
+        , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
+        , c.created                                                             as campaign_created_datetime_utc
+        , c.updated                                                             as campaign_updated_datetime_utc
+        , {{ audit_columns() }}
+    from campaign c
+    left join message msg
+        on msg.campaign_id = c.id
+    left join audience_rollup ar
+        on ar.campaign_id = c.id
+    left join tags tg
+        on tg.campaign_id = c.id
+
+)
+
+select * from final
