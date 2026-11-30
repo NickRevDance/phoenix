@@ -98,6 +98,17 @@ models:
               config:
                 where: "invoice_type = 'Sales Order'"
                 severity: warn
+      - name: is_tippi_toes_stock_flag
+        description: >
+          True when the line sold Tippi Toes reserve stock: inventory status Tippi Toes on the invoice
+          line's dimension, whatever channel it was ordered through (Tippi Toes store, US store or call
+          center). A credit line takes its original sale's status (return sales line INVENTTRANSIDRETURN),
+          so Tippi Toes credits net against Tippi Toes sales. False on free text lines. The channel is
+          separate: Tippi Toes storefront orders resolve to BC_TT through the d365_sales_origin macro. EDW-197.
+        tests:
+          - not_null:
+              config:
+                severity: warn
       - name: payment_terms_code
         description: CustInvoiceJour.PAYMENT conformed to PREPAID, NET10, NET30, NET45, NET60; NULL when blank; UNKNOWN otherwise. EDW-59.
         tests:

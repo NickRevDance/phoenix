@@ -18,7 +18,7 @@ models:
               field: channel_code
               where: "channel_status = 'Active' and channel_code not in ('B2B_DIRECT', 'INTERNAL', 'UNKNOWN', 'NO_SALES_CHANNEL')"
               config:
-                severity: error  # promoted 2026-09-16: REF_SALES_ORIGIN_MAP v1.1 (EDW-16) now maps NIMBLY_S2C/NIMBLY_S2S to their own channel rows and BC_TT is Planned -- both gaps that kept this at warn are closed.
+                severity: error  # promoted 2026-09-16: REF_SALES_ORIGIN_MAP v1.1 (EDW-16) now maps NIMBLY_S2C/NIMBLY_S2S to their own channel rows and BC_TT is Planned -- both gaps that kept this at warn are closed. EDW-197 (Nov 30 2026): BC_TT is Active, covered by the derived BigComTT crosswalk row.
       - name: channel_type
         tests:
           - accepted_values:

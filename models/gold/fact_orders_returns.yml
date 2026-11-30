@@ -362,6 +362,18 @@ models:
                 values: ['PACKING_SLIP', 'INVOICE']
               config:
                 severity: warn
+      - name: is_tippi_toes_stock_flag
+        description: >
+          True when the line sold Tippi Toes reserve stock: inventory status Tippi Toes, whatever
+          channel it was ordered through (Tippi Toes store, US store or call center). A return line
+          takes its original sale's status (original_d365_sales_line_rec_id), so Tippi Toes returns net
+          against Tippi Toes sales; inventory_status_code keeps where the return was received into. A
+          return with no original sale reads its own status. The channel is separate: Tippi Toes
+          storefront orders resolve to BC_TT through the d365_sales_origin macro. EDW-197.
+        tests:
+          - not_null:
+              config:
+                severity: warn
 
   - name: v_metrics_order_fulfillment
     description: >

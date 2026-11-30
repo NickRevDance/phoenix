@@ -6,3 +6,4 @@ NimblyS2C,Studio-program orders placed on Nimbly for delivery to the consumer.,N
 NimblyS2S,Studio-program orders placed on Nimbly for delivery to the studio.,NIMBLY_S2S,Provisional,Nimbly,1,2023-06-29,As above.
 DTCcustom,Custom / made-to-order direct-to-consumer orders.,BC_US,Provisional,D365,1,2025-10-15,Open Decision 1. Low volume; BC_US default until confirmed.
 BigComUS,Never emitted by D365. Retired v1.1; retained for lineage.,BC_US,Confirmed,BigCommerce,0,,v1.0 assumption. Zero rows in either header table.
+BigComTT,"Derived, not a D365 origin: BigComUSA orders whose header CUSTOMERREF reads TT-<BigCommerce order number> (the Tippi Toes storefront), and returns of them.",BC_TT,Confirmed,BigCommerce,1,2024-09-30,"EDW-197 (DIM_SALES_CHANNEL v1.2, Open Decision 4). Resolved by the d365_sales_origin macro ahead of this crosswalk; all 503 TT- orders matched a BigCommerce TT store order by number (Nov 30 2026)."

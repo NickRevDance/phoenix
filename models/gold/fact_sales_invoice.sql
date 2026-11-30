@@ -129,6 +129,7 @@ jour as (
         , j.PAYMENT  -- EDW-59: payment terms on the invoice header
         , j.INTERCOMPANYPOSTED  -- EDW-59: intercompany posting flag
         , j.CUSTGROUP  -- EDW-59: the invoice account's customer group as posted on the header
+        , j.CUSTOMERREF  -- EDW-197: TT-<order number> marks a Tippi Toes storefront invoice (d365_sales_origin)
 
     from {{ ref('silver_d365_cust_invoice_jour') }} j
 
@@ -150,6 +151,11 @@ sales_line as (
         , sl.REVCOMMISSION
         , sl.REVNETCUSTOMPRINTFEE
         , sl.SHIPPINGDATEREQUESTED  -- EDW-59: requested ship date on the originating sales line
+        -- EDW-197: a credit line's return sales line names its original sale line (INVENTTRANSIDRETURN);
+        -- the original's order and inventory dimension give the credit its channel and Tippi Toes flag
+        , sl.SALESID
+        , sl.INVENTDIMID
+        , sl.INVENTTRANSIDRETURN
 
     from {{ ref('silver_d365_sales_line') }} sl
     where nullif(sl.INVENTTRANSID, '') is not null
@@ -163,6 +169,8 @@ sales_table as (
           st.SALESID
         , st.CREATEDDATE
         , st.PAYMMODE  -- EDW-59: tender on the originating order (the invoice header carries none)
+        , st.SALESORIGINID  -- EDW-197: read on the original sale's order only (returns)
+        , st.CUSTOMERREF    -- EDW-197: as above
 
     from {{ ref('silver_d365_sales_table') }} st
 
@@ -196,6 +204,7 @@ inventory_dim as (
         , INVENTLOCATIONID
         , INVENTSIZEID
         , INVENTCOLORID
+        , INVENTSTATUSID  -- EDW-197: Tippi Toes stock flag
 
     from {{ ref('silver_d365_inventory_dim') }}
 
@@ -460,6 +469,9 @@ joined as (
         , pst.posted_cost_amount  -- EDW-182
         , pst.posted_qty          -- EDW-182
         , ro.SALESID is not null  as is_replacement_order  -- EDW-184
+        , d.INVENTSTATUSID        as inventstatusid             -- EDW-197
+        , osl.INVENTTRANSID       as original_inventtransid     -- EDW-197: credit lines with an original sale only
+        , od.INVENTSTATUSID       as original_inventstatusid    -- EDW-197
 
     from trans tr
 
@@ -508,12 +520,6 @@ joined as (
         on d.INVENTLOCATIONID = wh.warehouse_id
         and d.inventsiteid = wh.d365_site_id
 
-    left join sales_origin_map som
-        on j.SALESORIGINID = som.sales_origin_id
-
-    left join sales_channel sc
-        on som.channel_code = sc.channel_code
-
     left join product_cost pc
         on tr.ITEMID = pc.product_id
 
@@ -528,6 +534,27 @@ joined as (
 
     left join sales_line sl
         on nullif(tr.INVENTTRANSID, '') = sl.INVENTTRANSID
+
+    -- EDW-197: the original sale behind a credit line (its return sales line's INVENTTRANSIDRETURN),
+    -- with that sale's order header and inventory dimension. INVENTTRANSID is unique on SalesLine,
+    -- SALESID on the header and InventDimID on the dimension, so none of these joins can fan out.
+    left join sales_line osl
+        on nullif(sl.INVENTTRANSIDRETURN, '') = osl.INVENTTRANSID
+
+    left join sales_table ost
+        on osl.SALESID = ost.SALESID
+
+    left join inventory_dim od
+        on osl.INVENTDIMID = od.InventDimID
+
+    -- EDW-197: Tippi Toes storefront invoices (and credits of them) resolve as BigComTT, mapped to
+    -- BC_TT on the crosswalk; every other line on its header's SALESORIGINID as before. Moved below
+    -- the sales line joins so it can read the original sale's header.
+    left join sales_origin_map som
+        on {{ d365_sales_origin('j.SALESORIGINID', 'j.CUSTOMERREF', 'ost.SALESORIGINID', 'ost.CUSTOMERREF') }} = som.sales_origin_id
+
+    left join sales_channel sc
+        on som.channel_code = sc.channel_code
 
 ),
 
@@ -671,6 +698,16 @@ final as (
     -- GL does). Appended after row_hash so a full refresh and the in-place column add give the same
     -- position. Not in row_hash: it does not change once the line is invoiced.
         , case when nullif(j.SALESID, '') is not null then j.is_replacement_order end as is_replacement_order_flag
+
+    -- EDW-197: true when the line sold Tippi Toes reserve stock (inventory status Tippi Toes on the
+    -- invoice line's dimension, compared upper-cased), whatever channel it was ordered through. A
+    -- credit line takes its original sale's status, so Tippi Toes credits net against Tippi Toes
+    -- sales. Free text lines and lines with no dimension read false. Never NULL. Appended last.
+        , coalesce(
+              case when j.original_inventtransid is not null
+                   then upper(trim(j.original_inventstatusid)) = 'TIPPI TOES'
+                   else upper(trim(j.inventstatusid)) = 'TIPPI TOES' end
+            , false)                                                 as is_tippi_toes_stock_flag
 
     from joined j
 
