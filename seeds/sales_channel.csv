@@ -1,7 +1,7 @@
 channel_code,channel_name,channel_short_name,channel_description,channel_subtype,storefront_code,storefront_platform,is_loyalty_redemption_channel,loyalty_redemption_start_date,is_promotion_eligible,is_returns_enabled,channel_status,channel_start_date,sort_order
 BC_US,US Ecommerce,US eCom,"Consumer orders placed on the US BigCommerce storefront; D365 origin BigComUSA.",,US,BigCommerce,1,2026-08-18,1,1,Active,2023-01-15,10
 BC_CA,Canada Ecommerce,CA eCom,"Consumer orders placed on the Canada BigCommerce storefront in CAD; D365 origin BigComCAN.",,CA,BigCommerce,1,2026-08-18,1,1,Active,2023-06-04,20
-BC_TT,Tippi Toes Ecommerce,TT eCom,"Tippi Toes storefront; no D365 origin identified yet, see Open Decision 4.",,TT,BigCommerce,0,,1,1,Planned,,30
+BC_TT,Tippi Toes Ecommerce,TT eCom,"Orders placed on the Tippi Toes BigCommerce storefront; D365 origin BigComUSA with customer reference TT-<order number>, resolved as BigComTT (EDW-197).",,TT,BigCommerce,0,,1,1,Active,2024-09-30,30
 CALL_CTR,Call Center,Call Ctr,"Orders entered by customer service representatives in D365; D365 origin CallCenter. Includes wholesale orders keyed by CSRs.",,,,0,,1,1,Active,2023-01-26,40
 NIMBLY_S2C,Nimbly Studio to Consumer,Nimbly S2C,"Studio-program orders placed on the Nimbly platform for delivery to the consumer; D365 origin NimblyS2C.",S2C,,,0,,0,1,Active,2023-05-14,50
 NIMBLY_S2S,Nimbly Studio to Studio,Nimbly S2S,"Studio-program orders placed on the Nimbly platform for delivery to the studio; D365 origin NimblyS2S.",S2S,,,0,,0,1,Active,2023-06-29,55
