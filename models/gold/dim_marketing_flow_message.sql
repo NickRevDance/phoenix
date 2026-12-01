@@ -39,7 +39,7 @@ final as (
 
     select
           xxhash64(fm.id)                                                       as marketing_flow_message_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , fm.id                                                                 as flow_message_id
         , fm.name                                                               as flow_message_name
         , lower(fm.channel)                                                     as send_channel
@@ -73,6 +73,42 @@ final as (
     left join utm u
         on u.flow_action_id = fm.flow_action_id
 
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as marketing_flow_message_key
+        , 'Klaviyo' as source_system
+        , 'UNKNOWN' as flow_message_id
+        , 'Unknown' as flow_message_name
+        , cast(null as string) as send_channel
+        , cast({{ unknown_member_key() }} as bigint) as marketing_flow_key
+        , cast(null as string) as flow_id
+        , cast(null as string) as flow_name
+        , cast(null as string) as flow_status
+        , cast(null as string) as flow_trigger_type
+        , cast(null as string) as flow_action_id
+        , cast(null as string) as flow_action_type
+        , cast(null as string) as flow_action_status
+        , cast(null as boolean) as is_transactional
+        , cast(null as boolean) as is_smart_sending
+        , cast(null as string) as subject_line
+        , cast(null as string) as preview_text
+        , cast(null as string) as from_email
+        , cast(null as string) as from_label
+        , cast(null as string) as utm_source
+        , cast(null as string) as utm_medium
+        , cast(null as string) as utm_campaign
+        , cast(null as string) as utm_content
+        , cast(null as string) as utm_term
+        , cast(null as timestamp) as flow_message_created_datetime_utc
+        , cast(null as timestamp) as flow_message_updated_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+
 )
 
 select * from final
+union all
+select * from unknown_member

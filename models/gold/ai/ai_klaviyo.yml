@@ -53,25 +53,1023 @@ models:
     description: "Klaviyo tag_group for the AI data mart; straight copy of silver_klaviyo_tag_group."
   - name: ai_klaviyo_tags
     description: "Klaviyo tags for the AI data mart; straight copy of silver_klaviyo_tags."
-  - name: ai_dim_klaviyo_metric
-    description: "Curated Klaviyo metric catalog with message event type and conversion flag for the AI data mart: straight copy of gold dim_klaviyo_metric."
-  - name: ai_dim_klaviyo_campaign
-    description: "Curated Klaviyo campaigns (channel, send time, subject, audiences, tags) for the AI data mart: straight copy of gold dim_klaviyo_campaign."
-  - name: ai_dim_klaviyo_flow
-    description: "Curated Klaviyo flows (status, trigger, tags) for the AI data mart: straight copy of gold dim_klaviyo_flow."
-  - name: ai_dim_klaviyo_flow_message
-    description: "Curated Klaviyo flow messages (flow, channel, subject, UTM) for the AI data mart: straight copy of gold dim_klaviyo_flow_message."
-  - name: ai_dim_klaviyo_audience
-    description: "Curated Klaviyo lists and segments (tags, current member count) for the AI data mart: straight copy of gold dim_klaviyo_audience."
-  - name: ai_dim_klaviyo_profile
-    description: "Curated Klaviyo profiles (email, consent, suppression, join keys, predictive analytics) for the AI data mart: straight copy of gold dim_klaviyo_profile."
-  - name: ai_fact_klaviyo_event
-    description: "Curated Klaviyo events credited to campaigns and flow messages for the AI data mart: straight copy of gold fact_klaviyo_event."
-  - name: ai_fact_klaviyo_campaign_performance
-    description: "Curated Klaviyo campaign performance (recipients, opens, clicks, conversions, revenue, rates) for the AI data mart: straight copy of gold fact_klaviyo_campaign_performance."
-  - name: ai_fact_klaviyo_flow_message_daily
-    description: "Curated Klaviyo flow message performance by day for the AI data mart: straight copy of gold fact_klaviyo_flow_message_daily."
-  - name: ai_fact_klaviyo_audience_daily
-    description: "Curated Daily Klaviyo list and segment size snapshots for the AI data mart: straight copy of gold fact_klaviyo_audience_daily."
-  - name: ai_fact_klaviyo_flow_cohort_conversion
-    description: "Curated Klaviyo flow cohort conversion to BigCommerce orders at 90/180 days for the AI data mart: straight copy of gold fact_klaviyo_flow_cohort_conversion."
+  - name: ai_dim_campaign
+    description: "Klaviyo campaigns (one-off sends), plus a -1 row. Same as gold dim_campaign; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: campaign_key
+        data_type: bigint
+        description: "xxhash64(campaign id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: campaign_name
+        data_type: string
+        description: "Campaign name."
+      - name: campaign_status
+        data_type: string
+        description: "Klaviyo campaign status."
+      - name: is_archived
+        data_type: boolean
+        description: "Is archived."
+      - name: send_channel
+        data_type: string
+        description: "Distinct campaign message channels, comma-joined (email, sms)."
+      - name: message_count
+        data_type: bigint
+        description: "Message count."
+      - name: is_ab_test
+        data_type: boolean
+        description: "Is ab test."
+      - name: subject_line
+        data_type: string
+        description: "Subject line."
+      - name: preview_text
+        data_type: string
+        description: "Preview text."
+      - name: from_email
+        data_type: string
+        description: "From email."
+      - name: from_label
+        data_type: string
+        description: "From label."
+      - name: send_datetime_utc
+        data_type: timestamp
+        description: "campaign.send_time, falling back to the earliest message send time."
+      - name: scheduled_datetime_utc
+        data_type: timestamp
+        description: "Scheduled datetime (utc)."
+      - name: send_strategy_method
+        data_type: string
+        description: "Send strategy method."
+      - name: is_smart_sending
+        data_type: boolean
+        description: "Is smart sending."
+      - name: is_utm_tracking_added
+        data_type: boolean
+        description: "Is utm tracking added."
+      - name: included_audience_ids
+        data_type: array<string>
+        description: "Included list and segment ids."
+      - name: included_audience_names
+        data_type: array<string>
+        description: "Names of the lists and segments the campaign was sent to (campaign_list included)."
+      - name: excluded_audience_ids
+        data_type: array<string>
+        description: "Excluded list and segment ids."
+      - name: excluded_audience_names
+        data_type: array<string>
+        description: "Excluded list and segment names."
+      - name: tag_names
+        data_type: array<string>
+        description: "Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday)."
+      - name: campaign_created_datetime_utc
+        data_type: timestamp
+        description: "Campaign created datetime (utc)."
+      - name: campaign_updated_datetime_utc
+        data_type: timestamp
+        description: "Campaign updated datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_marketing_flow
+    description: "Klaviyo flows (automated, trigger-based), plus a -1 row. Same as gold dim_marketing_flow; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "xxhash64(flow id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: flow_name
+        data_type: string
+        description: "Flow name."
+      - name: flow_status
+        data_type: string
+        description: "Flow status."
+      - name: is_archived
+        data_type: boolean
+        description: "Is archived."
+      - name: trigger_type
+        data_type: string
+        description: "Trigger type."
+      - name: send_channel
+        data_type: string
+        description: "email or sms."
+      - name: message_count
+        data_type: bigint
+        description: "Message count."
+      - name: tag_names
+        data_type: array<string>
+        description: "Klaviyo tag names."
+      - name: flow_created_datetime_utc
+        data_type: timestamp
+        description: "Flow created datetime (utc)."
+      - name: flow_updated_datetime_utc
+        data_type: timestamp
+        description: "Flow updated datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_marketing_flow_message
+    description: "Klaviyo flow messages, plus a -1 row. Same as gold dim_marketing_flow_message; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_flow_message_key
+        data_type: bigint
+        description: "xxhash64(flow message id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: flow_message_id
+        data_type: string
+        description: "Klaviyo flow message id."
+      - name: flow_message_name
+        data_type: string
+        description: "Flow message name."
+      - name: send_channel
+        data_type: string
+        description: "email or sms."
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key; -1 when not flow-credited."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: flow_name
+        data_type: string
+        description: "Flow name."
+      - name: flow_status
+        data_type: string
+        description: "Flow status."
+      - name: flow_trigger_type
+        data_type: string
+        description: "Flow trigger type."
+      - name: flow_action_id
+        data_type: string
+        description: "Flow action id."
+      - name: flow_action_type
+        data_type: string
+        description: "Flow action type."
+      - name: flow_action_status
+        data_type: string
+        description: "Flow action status."
+      - name: is_transactional
+        data_type: boolean
+        description: "Is transactional."
+      - name: is_smart_sending
+        data_type: boolean
+        description: "Is smart sending."
+      - name: subject_line
+        data_type: string
+        description: "Subject line."
+      - name: preview_text
+        data_type: string
+        description: "Preview text."
+      - name: from_email
+        data_type: string
+        description: "From email."
+      - name: from_label
+        data_type: string
+        description: "From label."
+      - name: utm_source
+        data_type: string
+        description: "Utm source."
+      - name: utm_medium
+        data_type: string
+        description: "Utm medium."
+      - name: utm_campaign
+        data_type: string
+        description: "Utm campaign."
+      - name: utm_content
+        data_type: string
+        description: "Utm content."
+      - name: utm_term
+        data_type: string
+        description: "Utm term."
+      - name: flow_message_created_datetime_utc
+        data_type: timestamp
+        description: "Flow message created datetime (utc)."
+      - name: flow_message_updated_datetime_utc
+        data_type: timestamp
+        description: "Flow message updated datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_audience
+    description: "Klaviyo lists and segments, plus a -1 row. Same as gold dim_audience; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: audience_key
+        data_type: bigint
+        description: "xxhash64(audience_type, id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: audience_type
+        data_type: string
+        description: "list or segment."
+      - name: audience_id
+        data_type: string
+        description: "Klaviyo list or segment id."
+      - name: audience_name
+        data_type: string
+        description: "List or segment name."
+      - name: segment_definition
+        data_type: string
+        description: "Segment definition."
+      - name: tag_names
+        data_type: array<string>
+        description: "Klaviyo tag names."
+      - name: current_member_count
+        data_type: bigint
+        description: "Current member count."
+      - name: audience_created_datetime_utc
+        data_type: timestamp
+        description: "Audience created datetime (utc)."
+      - name: audience_updated_datetime_utc
+        data_type: timestamp
+        description: "Audience updated datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_marketing_profile
+    description: "Klaviyo profiles with consent, suppression, predictive attributes and the resolved customer_key, plus a -1 row. Same as gold dim_marketing_profile; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_profile_key
+        data_type: bigint
+        description: "xxhash64(profile id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: profile_id
+        data_type: string
+        description: "Profile id."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the governed customer the profile resolves to in bridge_customer_identity (current Klaviyo Profile row; studio id, then email); -1 when unresolved and on the -1 member."
+      - name: email
+        data_type: string
+        description: "Lower-cased and trimmed in silver."
+      - name: email_domain
+        data_type: string
+        description: "Part of email after the @."
+      - name: phone_number
+        data_type: string
+        description: "Phone number."
+      - name: external_id
+        data_type: string
+        description: "External id."
+      - name: customer_code
+        data_type: string
+        description: "Profile custom property customer_code (D365 customer account, e.g. RD120401)."
+      - name: studio_id
+        data_type: string
+        description: "Studio id."
+      - name: first_name
+        data_type: string
+        description: "First name."
+      - name: last_name
+        data_type: string
+        description: "Last name."
+      - name: organization
+        data_type: string
+        description: "Organization."
+      - name: organization_type
+        data_type: string
+        description: "Organization type."
+      - name: city
+        data_type: string
+        description: "City."
+      - name: region
+        data_type: string
+        description: "Region."
+      - name: country
+        data_type: string
+        description: "person.country with stray quotes removed."
+      - name: zip
+        data_type: string
+        description: "Zip."
+      - name: timezone
+        data_type: string
+        description: "Timezone."
+      - name: customer_group
+        data_type: string
+        description: "Customer group."
+      - name: bigcommerce_customer_group
+        data_type: string
+        description: "Bigcommerce customer group."
+      - name: loyalty_tier
+        data_type: string
+        description: "Loyalty tier."
+      - name: salesforce_account_status
+        data_type: string
+        description: "Salesforce account status."
+      - name: fy27_recital_segment
+        data_type: string
+        description: "Fy27 recital segment."
+      - name: buyer_persona
+        data_type: string
+        description: "Buyer persona."
+      - name: email_marketing_consent
+        data_type: string
+        description: "Email marketing consent."
+      - name: email_marketing_consent_datetime_utc
+        data_type: timestamp
+        description: "Email marketing consent datetime (utc)."
+      - name: email_marketing_consent_method
+        data_type: string
+        description: "Email marketing consent method."
+      - name: email_marketing_consent_method_detail
+        data_type: string
+        description: "Email marketing consent method detail."
+      - name: is_email_marketable
+        data_type: boolean
+        description: "Klaviyo subscriptions.email.marketing.can_receive_email_marketing (was can_receive_email_marketing)."
+      - name: sms_marketing_consent
+        data_type: string
+        description: "Sms marketing consent."
+      - name: sms_marketing_consent_datetime_utc
+        data_type: timestamp
+        description: "Sms marketing consent datetime (utc)."
+      - name: sms_marketing_consent_method
+        data_type: string
+        description: "Sms marketing consent method."
+      - name: is_sms_marketable
+        data_type: boolean
+        description: "Klaviyo subscriptions.sms.marketing.can_receive_sms_marketing (was can_receive_sms_marketing)."
+      - name: is_suppressed
+        data_type: boolean
+        description: "True when the profile is in global_exclusion (suppressed from email marketing)."
+      - name: suppression_reason
+        data_type: string
+        description: "Suppression reason."
+      - name: suppression_datetime_utc
+        data_type: timestamp
+        description: "Suppression datetime (utc)."
+      - name: list_count
+        data_type: bigint
+        description: "List count."
+      - name: segment_count
+        data_type: bigint
+        description: "Segment count."
+      - name: historic_clv
+        data_type: decimal(38,6)
+        description: "Klaviyo predictive analytics (person.predictive_analytics_historic_clv); Klaviyo only scores profiles with enough order history, so it is null for many profiles."
+      - name: predicted_clv
+        data_type: decimal(38,6)
+        description: "Predicted clv."
+      - name: total_clv
+        data_type: decimal(38,6)
+        description: "Total clv."
+      - name: historic_order_count
+        data_type: double
+        description: "Historic order count."
+      - name: predicted_order_count
+        data_type: double
+        description: "Predicted order count."
+      - name: average_order_value
+        data_type: decimal(38,6)
+        description: "conversion_value / conversions."
+      - name: average_days_between_orders
+        data_type: double
+        description: "Average days between orders."
+      - name: churn_probability
+        data_type: double
+        description: "Churn probability."
+      - name: expected_next_order_date
+        data_type: date
+        description: "Expected next order date."
+      - name: profile_created_datetime_utc
+        data_type: timestamp
+        description: "Profile created datetime (utc)."
+      - name: profile_updated_datetime_utc
+        data_type: timestamp
+        description: "Profile updated datetime (utc)."
+      - name: last_event_datetime_utc
+        data_type: timestamp
+        description: "Last event datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_marketing_event_type
+    description: "Klaviyo metrics (event types) with message event type, channel and conversion flag, plus a -1 row. Same as gold dim_marketing_event_type; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_event_type_key
+        data_type: bigint
+        description: "xxhash64(metric id)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: metric_id
+        data_type: string
+        description: "Metric id."
+      - name: metric_name
+        data_type: string
+        description: "Metric name."
+      - name: integration_name
+        data_type: string
+        description: "Integration name."
+      - name: integration_category
+        data_type: string
+        description: "Integration category."
+      - name: message_event_type
+        data_type: string
+        description: "Derived from metric name: received, opened, clicked, bounced, failed (Dropped Email / failed SMS), skipped, unsubscribed, spam_complaint. NULL for non-message metrics (orders, site, forms)."
+      - name: message_channel
+        data_type: string
+        description: "Derived from metric name (email, sms, push, whatsapp); NULL for non-message metrics."
+      - name: is_conversion_metric
+        data_type: boolean
+        description: "True for the metric whose id is var klaviyo_conversion_metric_id."
+      - name: metric_created_datetime_utc
+        data_type: timestamp
+        description: "Metric created datetime (utc)."
+      - name: metric_updated_datetime_utc
+        data_type: timestamp
+        description: "Metric updated datetime (utc)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_marketing_event
+    description: "Klaviyo events credited to the campaign or flow message that sent or earned them. Same as gold fact_marketing_event; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_event_key
+        data_type: bigint
+        description: "Marketing event key."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: event_id
+        data_type: string
+        description: "Event id."
+      - name: event_uuid
+        data_type: string
+        description: "Event uuid."
+      - name: marketing_event_type_key
+        data_type: bigint
+        description: "Marketing event type key."
+      - name: metric_id
+        data_type: string
+        description: "Metric id."
+      - name: metric_name
+        data_type: string
+        description: "Metric name."
+      - name: metric_integration_name
+        data_type: string
+        description: "Metric integration name."
+      - name: message_event_type
+        data_type: string
+        description: "Message event type."
+      - name: message_channel
+        data_type: string
+        description: "Message channel."
+      - name: is_conversion_event
+        data_type: boolean
+        description: "Is conversion event."
+      - name: marketing_profile_key
+        data_type: bigint
+        description: "Marketing profile key."
+      - name: profile_id
+        data_type: string
+        description: "Profile id."
+      - name: event_date_key
+        data_type: int
+        description: "dim_date key of event_date."
+      - name: event_date
+        data_type: date
+        description: "Event date (account local time)."
+      - name: event_datetime_utc
+        data_type: timestamp
+        description: "Event datetime (utc)."
+      - name: event_datetime_local
+        data_type: timestamp
+        description: "Event datetime local."
+      - name: credited_message_type
+        data_type: string
+        description: "campaign or flow; NULL when the event has no sending or attributed message."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key, xxhash64(campaign id); -1 when not campaign-credited."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: marketing_flow_message_key
+        data_type: bigint
+        description: "dim_marketing_flow_message key; -1 when not flow-credited."
+      - name: flow_message_id
+        data_type: string
+        description: "Klaviyo flow message id."
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key; -1 when not flow-credited."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: is_attributed_event
+        data_type: boolean
+        description: "True when the event is credited through Klaviyo attribution rather than being a message event itself."
+      - name: attributed_event_id
+        data_type: string
+        description: "Attributed event id."
+      - name: event_value
+        data_type: decimal(38,6)
+        description: "Event value."
+      - name: conversion_value
+        data_type: decimal(38,6)
+        description: "property_value on the conversion metric (attributed revenue when the event is credited to a message)."
+      - name: currency_code
+        data_type: string
+        description: "Currency code."
+      - name: d365_sales_order_id
+        data_type: string
+        description: "property_order_id (D365 sales order, on Order Confirmation events)."
+      - name: bigcommerce_order_id
+        data_type: bigint
+        description: "BigCommerce order id, from the event id prefix on BigCommerce order events."
+      - name: customer_code
+        data_type: string
+        description: "Customer code."
+      - name: sales_origin
+        data_type: string
+        description: "Sales origin."
+      - name: item_count
+        data_type: int
+        description: "Item count."
+      - name: event_items
+        data_type: string
+        description: "property_items as text (the order or cart items list Klaviyo receives, JSON)."
+      - name: email_domain
+        data_type: string
+        description: "Email domain."
+      - name: inbox_provider
+        data_type: string
+        description: "Inbox provider."
+      - name: bounce_type
+        data_type: string
+        description: "Bounce type."
+      - name: bounce_category
+        data_type: string
+        description: "Bounce category."
+      - name: is_machine_open
+        data_type: boolean
+        description: "property_machine_open (Apple Mail Privacy Protection auto-open); false when absent. Event property columns are cast to fixed types here because Fivetran widens their source types as new values arrive."
+      - name: is_bot_click
+        data_type: boolean
+        description: "property_bot_click; false when absent."
+      - name: utm_source
+        data_type: string
+        description: "Utm source."
+      - name: utm_medium
+        data_type: string
+        description: "Utm medium."
+      - name: utm_campaign
+        data_type: string
+        description: "Utm campaign."
+      - name: utm_content
+        data_type: string
+        description: "Utm content."
+      - name: utm_term
+        data_type: string
+        description: "Utm term."
+      - name: page_url
+        data_type: string
+        description: "Page url."
+      - name: form_id
+        data_type: string
+        description: "Form id."
+      - name: list_id
+        data_type: string
+        description: "List id."
+      - name: source_synced_datetime
+        data_type: timestamp
+        description: "Fivetran _fivetran_synced, the incremental cursor."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_campaign_performance
+    description: "Klaviyo campaign scorecard: one row per sent campaign. Same as gold fact_campaign_performance; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key, xxhash64(campaign id); -1 when not campaign-credited."
+      - name: send_date_key
+        data_type: int
+        description: "dim_date key of send_date (UTC date of send_datetime_utc); -1 when the campaign has no send time."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: campaign_name
+        data_type: string
+        description: "Campaign name."
+      - name: campaign_status
+        data_type: string
+        description: "Klaviyo campaign status."
+      - name: send_channel
+        data_type: string
+        description: "email or sms."
+      - name: send_datetime_utc
+        data_type: timestamp
+        description: "Send time (UTC)."
+      - name: send_date
+        data_type: date
+        description: "UTC date of send_datetime_utc."
+      - name: tag_names
+        data_type: array<string>
+        description: "Klaviyo tag names."
+      - name: included_audience_names
+        data_type: array<string>
+        description: "Included list and segment names."
+      - name: first_received_date
+        data_type: date
+        description: "First Received event date."
+      - name: last_event_date
+        data_type: date
+        description: "Latest event date."
+      - name: recipients
+        data_type: bigint
+        description: "Received events (Klaviyo recipients)."
+      - name: bounces
+        data_type: bigint
+        description: "Bounced events."
+      - name: hard_bounces
+        data_type: bigint
+        description: "Hard bounces."
+      - name: failed
+        data_type: bigint
+        description: "Failed sends (Dropped Email / failed SMS)."
+      - name: skipped
+        data_type: bigint
+        description: "Skipped sends."
+      - name: opens
+        data_type: bigint
+        description: "Opens."
+      - name: opens_unique
+        data_type: bigint
+        description: "Unique profiles that opened."
+      - name: human_opens_unique
+        data_type: bigint
+        description: "Unique openers excluding Apple MPP machine opens."
+      - name: clicks
+        data_type: bigint
+        description: "Clicks."
+      - name: clicks_unique
+        data_type: bigint
+        description: "Unique profiles that clicked."
+      - name: human_clicks_unique
+        data_type: bigint
+        description: "Unique clickers excluding bot clicks."
+      - name: unsubscribes
+        data_type: bigint
+        description: "Unsubscribes."
+      - name: spam_complaints
+        data_type: bigint
+        description: "Spam complaints."
+      - name: conversions
+        data_type: bigint
+        description: "Conversion events credited."
+      - name: conversion_uniques
+        data_type: bigint
+        description: "Unique profiles that converted."
+      - name: conversion_value
+        data_type: decimal(38,6)
+        description: "Sum of conversion-metric value attributed to the campaign."
+      - name: delivered
+        data_type: bigint
+        description: "recipients - bounces."
+      - name: delivery_rate
+        data_type: decimal(18,6)
+        description: "delivered / recipients."
+      - name: open_rate
+        data_type: decimal(18,6)
+        description: "opens_unique / delivered. Inflated by Apple MPP; use human_open_rate or click_rate as the KPI."
+      - name: human_open_rate
+        data_type: decimal(18,6)
+        description: "human_opens_unique / delivered."
+      - name: click_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / delivered."
+      - name: click_to_open_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / opens_unique."
+      - name: bounce_rate
+        data_type: decimal(18,6)
+        description: "bounces / recipients."
+      - name: bounced_or_failed_rate
+        data_type: decimal(18,6)
+        description: "(failed + bounces) / (recipients + failed)."
+      - name: unsubscribe_rate
+        data_type: decimal(18,6)
+        description: "unsubscribes / delivered."
+      - name: spam_complaint_rate
+        data_type: decimal(18,6)
+        description: "spam_complaints / delivered."
+      - name: conversion_rate
+        data_type: decimal(18,6)
+        description: "conversion_uniques / delivered."
+      - name: revenue_per_recipient
+        data_type: decimal(38,6)
+        description: "conversion_value / recipients."
+      - name: average_order_value
+        data_type: decimal(38,6)
+        description: "conversion_value / conversions."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_marketing_flow_performance_daily
+    description: "Klaviyo flow message performance per day. Same as gold fact_marketing_flow_performance_daily; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_flow_performance_daily_key
+        data_type: bigint
+        description: "Key, xxhash64(flow message id, event date)."
+      - name: marketing_flow_message_key
+        data_type: bigint
+        description: "dim_marketing_flow_message key; -1 when not flow-credited."
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key; -1 when not flow-credited."
+      - name: event_date_key
+        data_type: int
+        description: "dim_date key of event_date."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: flow_message_id
+        data_type: string
+        description: "Klaviyo flow message id."
+      - name: flow_message_name
+        data_type: string
+        description: "Flow message name."
+      - name: send_channel
+        data_type: string
+        description: "email or sms."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: flow_name
+        data_type: string
+        description: "Flow name."
+      - name: event_date
+        data_type: date
+        description: "Event date (account local time)."
+      - name: recipients
+        data_type: bigint
+        description: "Received events (Klaviyo recipients)."
+      - name: bounces
+        data_type: bigint
+        description: "Bounced events."
+      - name: hard_bounces
+        data_type: bigint
+        description: "Hard bounces."
+      - name: failed
+        data_type: bigint
+        description: "Failed sends (Dropped Email / failed SMS)."
+      - name: skipped
+        data_type: bigint
+        description: "Skipped sends."
+      - name: opens
+        data_type: bigint
+        description: "Opens."
+      - name: opens_unique
+        data_type: bigint
+        description: "Unique profiles that opened."
+      - name: human_opens_unique
+        data_type: bigint
+        description: "Unique openers excluding Apple MPP machine opens."
+      - name: clicks
+        data_type: bigint
+        description: "Clicks."
+      - name: clicks_unique
+        data_type: bigint
+        description: "Unique profiles that clicked."
+      - name: human_clicks_unique
+        data_type: bigint
+        description: "Unique clickers excluding bot clicks."
+      - name: unsubscribes
+        data_type: bigint
+        description: "Unsubscribes."
+      - name: spam_complaints
+        data_type: bigint
+        description: "Spam complaints."
+      - name: conversions
+        data_type: bigint
+        description: "Conversion events credited."
+      - name: conversion_uniques
+        data_type: bigint
+        description: "Unique profiles that converted."
+      - name: conversion_value
+        data_type: decimal(38,6)
+        description: "Attributed conversion revenue (currency not normalised)."
+      - name: delivered
+        data_type: bigint
+        description: "Recipients less bounces."
+      - name: delivery_rate
+        data_type: decimal(18,6)
+        description: "delivered / recipients."
+      - name: open_rate
+        data_type: decimal(18,6)
+        description: "opens_unique / delivered."
+      - name: human_open_rate
+        data_type: decimal(18,6)
+        description: "human_opens_unique / delivered."
+      - name: click_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / delivered."
+      - name: click_to_open_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / opens_unique."
+      - name: bounce_rate
+        data_type: decimal(18,6)
+        description: "bounces / recipients."
+      - name: bounced_or_failed_rate
+        data_type: decimal(18,6)
+        description: "(failed + bounces) / (recipients + failed)."
+      - name: unsubscribe_rate
+        data_type: decimal(18,6)
+        description: "unsubscribes / delivered."
+      - name: spam_complaint_rate
+        data_type: decimal(18,6)
+        description: "spam_complaints / delivered."
+      - name: conversion_rate
+        data_type: decimal(18,6)
+        description: "conversion_uniques / delivered."
+      - name: revenue_per_recipient
+        data_type: decimal(38,6)
+        description: "conversion_value / recipients."
+      - name: average_order_value
+        data_type: decimal(38,6)
+        description: "conversion_value / conversions."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_marketing_flow_cohort_conversion
+    description: "Klaviyo flow cohorts by month with 90/180-day BigCommerce conversion. Same as gold fact_marketing_flow_cohort_conversion; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_flow_cohort_key
+        data_type: bigint
+        description: "Key, xxhash64(flow id, cohort month)."
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key; -1 when not flow-credited."
+      - name: cohort_month_date_key
+        data_type: int
+        description: "dim_date key of cohort_month (first day of the cohort month)."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: flow_name
+        data_type: string
+        description: "Flow name."
+      - name: cohort_month
+        data_type: date
+        description: "Month of first receipt from the flow."
+      - name: recipients
+        data_type: bigint
+        description: "Received events (Klaviyo recipients)."
+      - name: converted_90d
+        data_type: bigint
+        description: "Recipients with a BigCommerce sale order within 90 days."
+      - name: converted_180d
+        data_type: bigint
+        description: "Recipients with a BigCommerce sale order within 180 days."
+      - name: conversion_rate_90d
+        data_type: decimal(18,6)
+        description: "converted_90d / recipients."
+      - name: conversion_rate_180d
+        data_type: decimal(18,6)
+        description: "converted_180d / recipients."
+      - name: revenue_90d_usd
+        data_type: decimal(38,6)
+        description: "BigCommerce net sales within 90 days, USD."
+      - name: revenue_180d_usd
+        data_type: decimal(38,6)
+        description: "BigCommerce net sales within 180 days, USD."
+      - name: is_complete_90d
+        data_type: boolean
+        description: "The 90-day window has closed."
+      - name: is_complete_180d
+        data_type: boolean
+        description: "The 180-day window has closed."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_audience_size_daily
+    description: "Klaviyo list and segment size per day. Same as gold fact_audience_size_daily; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: audience_key
+        data_type: bigint
+        description: "dim_audience key."
+      - name: snapshot_date_key
+        data_type: int
+        description: "dim_date key of snapshot_date."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: snapshot_date
+        data_type: date
+        description: "Day the audience size was taken."
+      - name: audience_type
+        data_type: string
+        description: "list or segment."
+      - name: audience_id
+        data_type: string
+        description: "Klaviyo list or segment id."
+      - name: audience_name
+        data_type: string
+        description: "List or segment name."
+      - name: member_count
+        data_type: bigint
+        description: "Members on the snapshot day."
+      - name: prior_member_count
+        data_type: bigint
+        description: "Members on the previous snapshot."
+      - name: net_member_change
+        data_type: bigint
+        description: "member_count less prior_member_count."
+      - name: members_added
+        data_type: bigint
+        description: "Members who joined the list that day (lists only)."
+      - name: members_removed
+        data_type: bigint
+        description: "Members who left the list that day (lists only)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."

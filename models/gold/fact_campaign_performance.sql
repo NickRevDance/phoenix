@@ -32,12 +32,14 @@ final as (
 
     select
           c.campaign_key
+        , 'Klaviyo'                                                             as source_system
         , c.campaign_id
         , c.campaign_name
         , c.campaign_status
         , c.send_channel
         , c.send_datetime_utc
         , cast(c.send_datetime_utc as date)                                     as send_date
+        , coalesce(cast(date_format(c.send_datetime_utc, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as send_date_key
         , c.tag_names
         , c.included_audience_names
         , m.first_received_date

@@ -75,9 +75,11 @@ final as (
     select
           xxhash64(r.flow_id, r.cohort_month)                                   as marketing_flow_cohort_key
         , r.marketing_flow_key
+        , 'Klaviyo'                                                             as source_system
         , r.flow_id
         , f.flow_name
         , cast(r.cohort_month as date)                                          as cohort_month
+        , cast(date_format(r.cohort_month, 'yyyyMMdd') as int)                  as cohort_month_date_key
         , count(*)                                                              as recipients
         , sum(r.converted_90d)                                                  as converted_90d
         , sum(r.converted_180d)                                                 as converted_180d

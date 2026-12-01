@@ -163,6 +163,7 @@ promotion as (
         , d.source_system
         , coalesce(d.source_storefront_code, 'NA') as source_storefront_code
         , d.source_promotion_id
+        , d.bc_promotion_id
 
     from {{ ref('dim_promotion') }} d
 
@@ -349,7 +350,7 @@ components as (
     union all
 
     -- BigCommerce components of a line discount (EDW-33): coupons resolve to their DIM_PROMOTION coupon row,
-    -- manual discounts to NO_PROMOTION, promotion-engine discounts to UNKNOWN (no promotion master is landed)
+    -- manual discounts to NO_PROMOTION, promotion-engine discounts to their observed-promotion row
     select
 
           s.sales_invoice_key
@@ -368,7 +369,7 @@ components as (
         , case
             when s.coupon_code is not null then coalesce(pr.promotion_key, -1)
             when s.bc_discount_id = 'manual-discount' then cast(0 as bigint)
-            else cast(-1 as bigint)
+            else coalesce(pp.promotion_key, -1)
           end as promotion_key
         , 'BigCommerce' as source_system
         , s.coupon_code
@@ -383,6 +384,12 @@ components as (
         on pr.source_system = 'BigCommerce'
         and pr.source_storefront_code = s.store_code
         and pr.source_promotion_id = cast(s.bc_coupon_id as string)
+
+    left join promotion pp
+        on pp.source_system = 'BigCommerce'
+        and pp.source_storefront_code = s.store_code
+        and pp.bc_promotion_id = s.bc_discount_id
+        and s.coupon_code is null
 
     union all
 

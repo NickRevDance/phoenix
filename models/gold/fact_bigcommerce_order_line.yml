@@ -25,6 +25,13 @@ models:
               arguments:
                 to: ref('dim_bigcommerce_product_variant')
                 field: bigcommerce_variant_key
+      - name: customer_key
+        description: dim_customer key of the order's storefront customer (from fact_bigcommerce_order); -1 guest or unknown.
+        data_tests: [not_null]
+      - name: source_system
+        description: Always 'BigCommerce'.
+      - name: d365_sales_order_id
+        description: D365 SALESID the order posted as (from fact_bigcommerce_order); NULL until posted.
       - name: product_key
         description: md5(UPC) of the DIM_PRODUCT row whose UPC equals the line SKU; '-1' when the SKU has no D365 product.
         data_tests: [not_null]

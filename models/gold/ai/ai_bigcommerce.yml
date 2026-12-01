@@ -31,13 +31,849 @@ models:
     description: "BigCommerce product_variant for the AI data mart, all stores unioned with store_code (US / CA / TT); straight copy of silver_bigcommerce_product_variant. Product variants (size/colour SKUs). Variant sku is the UPC barcode that matches D365."
   - name: ai_bigcommerce_store
     description: "BigCommerce store for the AI data mart, all stores unioned with store_code (US / CA / TT); straight copy of silver_bigcommerce_store. Store settings, one row per storefront (timezone, currency, plan)."
-  - name: ai_fact_bigcommerce_order
-    description: "Curated BigCommerce orders for the AI data mart: straight copy of gold fact_bigcommerce_order (one row per order, all stores, local and USD amounts, sale flag, customer order sequence)."
-  - name: ai_fact_bigcommerce_order_line
-    description: "Curated BigCommerce order lines for the AI data mart: straight copy of gold fact_bigcommerce_order_line (size/colour, discounts, refunds, USD, D365 product_key)."
-  - name: ai_dim_bigcommerce_customer
-    description: "Curated BigCommerce customers for the AI data mart: straight copy of gold dim_bigcommerce_customer (group, consent, first/last order, repeat flag, lifetime value)."
-  - name: ai_dim_bigcommerce_product_variant
-    description: "Curated BigCommerce catalogue for the AI data mart: straight copy of gold dim_bigcommerce_product_variant (variant SKU, product, brand, categories, prices, inventory)."
-  - name: ai_fact_bigcommerce_order_line_discount
-    description: "Curated BigCommerce line discounts for the AI data mart: straight copy of gold fact_bigcommerce_order_line_discount (one row per discount per order line)."
+  - name: ai_fact_web_order
+    description: "One row per BigCommerce storefront order (US, CA, TT), every status; renamed from fact_bigcommerce_order. Filter is_sale_order to count sales. Storefront view of demand: invoiced revenue is D365, and web orders also post to D365 (see d365_sales_order_id), so never add the two."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: web_order_key
+        data_type: bigint
+        description: "Order key, xxhash64(store_code, order id)."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the storefront customer (the dim_customer BigCommerce row); -1 for guest orders and customers no longer in BigCommerce."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "dim_sales_channel storefront (BC_US, BC_CA, BC_TT)."
+      - name: order_date_key
+        data_type: int
+        description: "dim_date key of order_date; -1 if missing."
+      - name: shipped_date_key
+        data_type: int
+        description: "dim_date key of the UTC ship date; -1 when not shipped."
+      - name: source_system
+        data_type: string
+        description: "Always 'BigCommerce'."
+      - name: store_code
+        data_type: string
+        description: "Storefront: US, CA or TT."
+      - name: bigcommerce_order_id
+        data_type: bigint
+        description: "BigCommerce order number."
+      - name: bigcommerce_customer_id
+        data_type: bigint
+        description: "BigCommerce customer id; 0 for guests."
+      - name: d365_sales_order_id
+        data_type: string
+        description: "D365 SALESID the web order posted as (REVINTEGRATIONID); the first one when it posted as several; NULL until posted."
+      - name: order_date
+        data_type: date
+        description: "Order date in the store's local time."
+      - name: order_created_datetime_utc
+        data_type: timestamp
+        description: "Order created (UTC)."
+      - name: order_modified_datetime_utc
+        data_type: timestamp
+        description: "Order last modified (UTC)."
+      - name: order_shipped_datetime_utc
+        data_type: timestamp
+        description: "Order shipped (UTC)."
+      - name: order_status
+        data_type: string
+        description: "BigCommerce order status."
+      - name: order_status_id
+        data_type: bigint
+        description: "BigCommerce order status id."
+      - name: payment_status
+        data_type: string
+        description: "BigCommerce payment status."
+      - name: payment_method
+        data_type: string
+        description: "Payment method."
+      - name: order_source
+        data_type: string
+        description: "Where the order was placed: www, iphone, android, external."
+      - name: external_source
+        data_type: string
+        description: "External source for orders created outside the storefront."
+      - name: is_sale_order
+        data_type: boolean
+        description: "True when the order counts as a sale (not archived, Incomplete, Cancelled, Declined, Pending, Awaiting Payment or payment declined)."
+      - name: is_archived
+        data_type: boolean
+        description: "Archived in BigCommerce."
+      - name: is_guest_order
+        data_type: boolean
+        description: "Placed without a customer account."
+      - name: is_email_opt_in
+        data_type: boolean
+        description: "Newsletter opt-in at checkout."
+      - name: is_first_order
+        data_type: boolean
+        description: "The customer's first sale order in the store."
+      - name: customer_email
+        data_type: string
+        description: "Order email, lower-case."
+      - name: customer_order_sequence
+        data_type: int
+        description: "Nth sale order for the customer in the store."
+      - name: days_since_prior_order
+        data_type: int
+        description: "Days since the customer's previous sale order in the store."
+      - name: cart_id
+        data_type: string
+        description: "BigCommerce cart id."
+      - name: coupon_codes
+        data_type: string
+        description: "Coupon codes used, comma-separated."
+      - name: coupon_type_name
+        data_type: string
+        description: "The coupon's type."
+      - name: coupon_value
+        data_type: decimal(38,6)
+        description: "The coupon's configured value."
+      - name: billing_first_name
+        data_type: string
+        description: "Billing first name."
+      - name: billing_last_name
+        data_type: string
+        description: "Billing last name."
+      - name: billing_company
+        data_type: string
+        description: "Billing company."
+      - name: billing_phone
+        data_type: string
+        description: "Billing phone."
+      - name: billing_street_1
+        data_type: string
+        description: "Billing street line 1."
+      - name: billing_street_2
+        data_type: string
+        description: "Billing street line 2."
+      - name: billing_city
+        data_type: string
+        description: "Billing city."
+      - name: billing_state
+        data_type: string
+        description: "Billing state or province."
+      - name: billing_zip
+        data_type: string
+        description: "Billing postal code."
+      - name: billing_country_iso_2
+        data_type: string
+        description: "Billing country (ISO 2)."
+      - name: geoip_country_iso_2
+        data_type: string
+        description: "Country from the shopper IP (ISO 2)."
+      - name: customer_locale
+        data_type: string
+        description: "Shopper locale."
+      - name: line_count
+        data_type: bigint
+        description: "Product lines on the order."
+      - name: units_ordered
+        data_type: bigint
+        description: "Units ordered."
+      - name: units_shipped
+        data_type: bigint
+        description: "Units shipped."
+      - name: currency_code
+        data_type: string
+        description: "Order currency."
+      - name: fx_rate_to_usd
+        data_type: decimal(19,8)
+        description: "D365 spot rate to USD on the order date (1 for USD)."
+      - name: subtotal_amount
+        data_type: decimal(38,6)
+        description: "Merchandise before discounts, order currency."
+      - name: automatic_discount_amount
+        data_type: decimal(38,6)
+        description: "Promotion and customer-group discounts."
+      - name: coupon_discount_amount
+        data_type: decimal(38,6)
+        description: "Coupon discounts."
+      - name: net_merchandise_amount
+        data_type: decimal(38,6)
+        description: "Subtotal less discounts: merchandise sales before shipping and tax."
+      - name: shipping_amount
+        data_type: decimal(38,6)
+        description: "Shipping, ex tax."
+      - name: handling_amount
+        data_type: decimal(38,6)
+        description: "Handling, ex tax."
+      - name: tax_amount
+        data_type: decimal(38,6)
+        description: "Total tax."
+      - name: order_total_amount
+        data_type: decimal(38,6)
+        description: "What the customer paid, incl. shipping and tax."
+      - name: refunded_amount
+        data_type: decimal(38,6)
+        description: "Refunded."
+      - name: gift_certificate_amount
+        data_type: decimal(38,6)
+        description: "Paid by gift certificate."
+      - name: store_credit_amount
+        data_type: decimal(38,6)
+        description: "Paid by store credit."
+      - name: subtotal_amount_usd
+        data_type: decimal(38,6)
+        description: "subtotal_amount in USD."
+      - name: discount_amount_usd
+        data_type: decimal(38,6)
+        description: "Automatic plus coupon discounts in USD."
+      - name: net_merchandise_amount_usd
+        data_type: decimal(38,6)
+        description: "net_merchandise_amount in USD."
+      - name: shipping_amount_usd
+        data_type: decimal(38,6)
+        description: "shipping_amount in USD."
+      - name: order_total_amount_usd
+        data_type: decimal(38,6)
+        description: "order_total_amount in USD."
+      - name: refunded_amount_usd
+        data_type: decimal(38,6)
+        description: "refunded_amount in USD."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_web_order_line
+    description: "One row per product line on a BigCommerce storefront order; renamed from fact_bigcommerce_order_line. Order fields repeat on each line."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: web_order_line_key
+        data_type: bigint
+        description: "Line key, xxhash64(store_code, line id)."
+      - name: web_order_key
+        data_type: bigint
+        description: "Parent order (fact_web_order)."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the order customer; -1 guest or unknown."
+      - name: product_listing_key
+        data_type: bigint
+        description: "dim_product_listing key; -1 when the variant is no longer in the catalogue."
+      - name: product_key
+        data_type: string
+        description: "dim_product key matched on SKU/UPC; '-1' when no match."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "dim_sales_channel storefront, from the order."
+      - name: order_date_key
+        data_type: int
+        description: "dim_date key of order_date, from the order."
+      - name: source_system
+        data_type: string
+        description: "Always 'BigCommerce'."
+      - name: store_code
+        data_type: string
+        description: "Storefront: US, CA or TT."
+      - name: bigcommerce_order_id
+        data_type: bigint
+        description: "BigCommerce order number."
+      - name: bigcommerce_order_line_id
+        data_type: bigint
+        description: "BigCommerce order product (line) id."
+      - name: bigcommerce_product_id
+        data_type: bigint
+        description: "BigCommerce product id."
+      - name: bigcommerce_variant_id
+        data_type: bigint
+        description: "BigCommerce variant id."
+      - name: d365_sales_order_id
+        data_type: string
+        description: "D365 SALESID of the order; NULL until posted."
+      - name: order_date
+        data_type: date
+        description: "Order date in the store's local time."
+      - name: order_status
+        data_type: string
+        description: "Order status, from the order."
+      - name: is_sale_order
+        data_type: boolean
+        description: "Sale flag, from the order."
+      - name: is_first_order
+        data_type: boolean
+        description: "Customer's first sale order, from the order."
+      - name: sku
+        data_type: string
+        description: "SKU as ordered (a UPC barcode)."
+      - name: product_name
+        data_type: string
+        description: "Product name as ordered."
+      - name: size
+        data_type: string
+        description: "Size chosen."
+      - name: color
+        data_type: string
+        description: "Colour chosen."
+      - name: is_customized
+        data_type: boolean
+        description: "Line has a customisation or roster option."
+      - name: customization_text
+        data_type: string
+        description: "Customisation entered."
+      - name: roster_text
+        data_type: string
+        description: "Roster entered."
+      - name: estimated_ship_date_text
+        data_type: string
+        description: "Ship date shown to the shopper (free text)."
+      - name: discount_names
+        data_type: string
+        description: "Coupon codes or promotion names applied, comma-separated."
+      - name: quantity
+        data_type: bigint
+        description: "Units ordered."
+      - name: quantity_shipped
+        data_type: bigint
+        description: "Units shipped."
+      - name: quantity_refunded
+        data_type: bigint
+        description: "Units refunded."
+      - name: is_refunded
+        data_type: boolean
+        description: "Line has a refund."
+      - name: currency_code
+        data_type: string
+        description: "Order currency."
+      - name: fx_rate_to_usd
+        data_type: decimal(19,8)
+        description: "USD rate on the order date."
+      - name: unit_price
+        data_type: decimal(38,6)
+        description: "Price per unit before discounts, ex tax."
+      - name: gross_line_amount
+        data_type: decimal(38,6)
+        description: "Line total before discounts."
+      - name: line_discount_amount
+        data_type: decimal(38,6)
+        description: "All discounts on the line."
+      - name: line_coupon_discount_amount
+        data_type: decimal(38,6)
+        description: "Part of the discount from coupons."
+      - name: line_order_discount_amount
+        data_type: decimal(38,6)
+        description: "Part of the discount that is an order-level discount spread across lines."
+      - name: net_line_amount
+        data_type: decimal(38,6)
+        description: "Gross less discounts; sums to the order net_merchandise_amount."
+      - name: line_tax_amount
+        data_type: decimal(38,6)
+        description: "Line tax."
+      - name: refunded_line_amount
+        data_type: decimal(38,6)
+        description: "Refunded on the line."
+      - name: gross_line_amount_usd
+        data_type: decimal(38,6)
+        description: "gross_line_amount in USD."
+      - name: line_discount_amount_usd
+        data_type: decimal(38,6)
+        description: "line_discount_amount in USD."
+      - name: net_line_amount_usd
+        data_type: decimal(38,6)
+        description: "net_line_amount in USD."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_web_order_line_discount
+    description: "One row per discount applied to a BigCommerce storefront line, including uninvoiced orders and trade-agreement lines; renamed from fact_bigcommerce_order_line_discount. Amounts sum to the line's line_discount_amount."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: web_order_line_discount_key
+        data_type: bigint
+        description: "Key, xxhash64(store_code, line id, discount id)."
+      - name: web_order_line_key
+        data_type: bigint
+        description: "Parent line (fact_web_order_line)."
+      - name: web_order_key
+        data_type: bigint
+        description: "Parent order (fact_web_order)."
+      - name: promotion_key
+        data_type: bigint
+        description: "dim_promotion: coupon row, promotion-engine row (bc_promotion_id), 0 for manual discounts, -1 unresolved."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the order customer; -1 guest or unknown."
+      - name: product_listing_key
+        data_type: bigint
+        description: "dim_product_listing key, from the line."
+      - name: product_key
+        data_type: string
+        description: "dim_product key, from the line; '-1' when no match."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "dim_sales_channel storefront."
+      - name: order_date_key
+        data_type: int
+        description: "dim_date key of order_date."
+      - name: source_system
+        data_type: string
+        description: "Always 'BigCommerce'."
+      - name: store_code
+        data_type: string
+        description: "Storefront: US, CA or TT."
+      - name: bigcommerce_order_id
+        data_type: bigint
+        description: "BigCommerce order number."
+      - name: bigcommerce_order_line_id
+        data_type: bigint
+        description: "BigCommerce order product (line) id."
+      - name: bigcommerce_discount_id
+        data_type: string
+        description: "BigCommerce discount id (numeric promotion id, coupon, or manual-discount)."
+      - name: order_date
+        data_type: date
+        description: "Order date in the store's local time."
+      - name: is_sale_order
+        data_type: boolean
+        description: "Sale flag, from the order."
+      - name: discount_name
+        data_type: string
+        description: "Promotion or coupon name."
+      - name: coupon_code
+        data_type: string
+        description: "Coupon code when a coupon applied it."
+      - name: discount_target
+        data_type: string
+        description: "product = applied to the line; order = order-level discount spread across lines."
+      - name: is_coupon_discount
+        data_type: boolean
+        description: "Applied by a coupon."
+      - name: currency_code
+        data_type: string
+        description: "Order currency."
+      - name: fx_rate_to_usd
+        data_type: decimal(19,8)
+        description: "USD rate on the order date."
+      - name: discount_amount
+        data_type: decimal(38,6)
+        description: "Amount taken off, order currency."
+      - name: discount_amount_usd
+        data_type: decimal(38,6)
+        description: "Amount taken off, USD."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_product_listing
+    description: "Current storefront catalogue: one row per variant per store, plus a -1 row; renamed from dim_bigcommerce_product_variant. Today's state, not history."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: product_listing_key
+        data_type: bigint
+        description: "Listing key, xxhash64(store_code, variant id); -1 unknown."
+      - name: product_key
+        data_type: string
+        description: "dim_product key matched on SKU/UPC; '-1' when no match."
+      - name: source_system
+        data_type: string
+        description: "Always 'BigCommerce'."
+      - name: store_code
+        data_type: string
+        description: "Storefront: US, CA or TT."
+      - name: bigcommerce_variant_id
+        data_type: bigint
+        description: "BigCommerce variant id."
+      - name: bigcommerce_product_id
+        data_type: bigint
+        description: "BigCommerce product id."
+      - name: sku
+        data_type: string
+        description: "Variant SKU (a UPC barcode)."
+      - name: product_sku
+        data_type: string
+        description: "Parent product SKU."
+      - name: product_name
+        data_type: string
+        description: "Product name."
+      - name: product_type
+        data_type: string
+        description: "Product type."
+      - name: brand_name
+        data_type: string
+        description: "Brand."
+      - name: category_names
+        data_type: string
+        description: "Storefront categories, sorted, comma-separated."
+      - name: product_url_path
+        data_type: string
+        description: "Storefront path as stored."
+      - name: product_url_key
+        data_type: string
+        description: "Normalised path: lower-case, no query string, one trailing slash. Join key for GA4 landing pages."
+      - name: brand_url_key
+        data_type: string
+        description: "Normalised brand path."
+      - name: category_url_keys
+        data_type: string
+        description: "Normalised category paths, sorted, comma-separated (sorted on their own, not aligned with category_names)."
+      - name: is_visible
+        data_type: boolean
+        description: "Shown on the storefront."
+      - name: is_featured
+        data_type: boolean
+        description: "Featured."
+      - name: is_purchasing_disabled
+        data_type: boolean
+        description: "Variant can't be bought (was purchasing_disabled)."
+      - name: availability
+        data_type: string
+        description: "available, preorder or disabled."
+      - name: inventory_tracking
+        data_type: string
+        description: "Stock tracking mode."
+      - name: inventory_level
+        data_type: bigint
+        description: "Storefront stock level (not the system of record)."
+      - name: inventory_warning_level
+        data_type: bigint
+        description: "Low-stock warning level."
+      - name: list_price
+        data_type: decimal(38,6)
+        description: "List price."
+      - name: sale_price
+        data_type: decimal(38,6)
+        description: "Sale price; NULL when none."
+      - name: calculated_price
+        data_type: decimal(38,6)
+        description: "Price the shopper sees."
+      - name: retail_price
+        data_type: decimal(38,6)
+        description: "Retail (MSRP) price; NULL when none."
+      - name: cost_price
+        data_type: decimal(38,6)
+        description: "BigCommerce cost (mostly empty; use D365 cost via product_key)."
+      - name: product_total_sold
+        data_type: bigint
+        description: "BigCommerce lifetime units sold for the product."
+      - name: product_view_count
+        data_type: bigint
+        description: "Product page views."
+      - name: product_reviews_count
+        data_type: bigint
+        description: "Review count."
+      - name: product_average_rating
+        data_type: decimal(9,4)
+        description: "Average rating."
+      - name: product_created_datetime_utc
+        data_type: timestamp
+        description: "Product created (UTC)."
+      - name: product_modified_datetime_utc
+        data_type: timestamp
+        description: "Product last changed (UTC)."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_web_customer_activity
+    description: "Storefront order history and spend per registered BigCommerce customer per store, plus a -1 row for guests; descriptive customer fields are on dim_customer (join on customer_key). Counts sale orders only. Interim until FACT_CUSTOMER_PERIOD (EDW-111)."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key (the dim_customer BigCommerce row); -1 guest / unknown."
+      - name: first_order_date_key
+        data_type: int
+        description: "dim_date key of first_order_date; -1 when none."
+      - name: last_order_date_key
+        data_type: int
+        description: "dim_date key of last_order_date; -1 when none."
+      - name: source_system
+        data_type: string
+        description: "Always 'BigCommerce'."
+      - name: store_code
+        data_type: string
+        description: "Storefront: US, CA or TT."
+      - name: bigcommerce_customer_id
+        data_type: bigint
+        description: "BigCommerce customer id."
+      - name: customer_email
+        data_type: string
+        description: "Account email, lower-case (dim_customer carries only a hash)."
+      - name: first_order_date
+        data_type: date
+        description: "First sale order."
+      - name: last_order_date
+        data_type: date
+        description: "Latest sale order."
+      - name: days_since_last_order
+        data_type: int
+        description: "Days since the latest sale order."
+      - name: sale_order_count
+        data_type: bigint
+        description: "Sale orders, all time."
+      - name: sale_order_count_365d
+        data_type: bigint
+        description: "Sale orders in the last 365 days."
+      - name: is_repeat_customer
+        data_type: boolean
+        description: "More than one sale order."
+      - name: units_ordered
+        data_type: bigint
+        description: "Units across all sale orders."
+      - name: lifetime_net_merchandise_amount
+        data_type: decimal(38,6)
+        description: "Net merchandise sales, store currency."
+      - name: lifetime_net_merchandise_amount_usd
+        data_type: decimal(38,6)
+        description: "Net merchandise sales, USD."
+      - name: net_merchandise_amount_usd_365d
+        data_type: decimal(38,6)
+        description: "Net merchandise sales in the last 365 days, USD."
+      - name: record_source_table
+        data_type: string
+        description: "Raw table the row came from."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_dim_customer
+    description: "Current row of every customer in dim_customer (D365 accounts, BigCommerce storefront customers per store, the -1 member). The master customer table; storefront order history and spend are in fact_web_customer_activity."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key, xxhash64(customer_id, source_system); -1 Unknown member."
+      - name: customer_id
+        data_type: string
+        description: "Source id: D365 account number, or BigCommerce customer id plus store (e.g. 9CA)."
+      - name: source_system
+        data_type: string
+        description: "D365, BigCommerce or Manual Seed (-1 member)."
+      - name: d365_customer_id
+        data_type: string
+        description: "D365 account number on D365 rows."
+      - name: bc_customer_id
+        data_type: string
+        description: "Bare BigCommerce customer id on BigCommerce rows."
+      - name: sf_customer_id
+        data_type: string
+        description: "Salesforce id (not yet populated)."
+      - name: customer_code
+        data_type: string
+        description: "Customer code from the source."
+      - name: customer_name
+        data_type: string
+        description: "Company name, else first + last name; Unknown when blank."
+      - name: first_name
+        data_type: string
+        description: "First name."
+      - name: last_name
+        data_type: string
+        description: "Last name."
+      - name: company_name
+        data_type: string
+        description: "Company name."
+      - name: email_hash
+        data_type: string
+        description: "sha2-256 of the lower-cased email (no clear-text email in gold)."
+      - name: email_domain
+        data_type: string
+        description: "Email domain."
+      - name: phone_primary
+        data_type: string
+        description: "Phone."
+      - name: ship_to_address_line_1
+        data_type: string
+        description: "Ship-to address line 1 (not yet sourced)."
+      - name: ship_to_address_line_2
+        data_type: string
+        description: "Ship-to address line 2 (not yet sourced)."
+      - name: ship_to_city
+        data_type: string
+        description: "Ship-to city (not yet sourced)."
+      - name: ship_to_state_province
+        data_type: string
+        description: "Ship-to state or province (not yet sourced)."
+      - name: ship_to_postal_code
+        data_type: string
+        description: "Ship-to postal code (not yet sourced)."
+      - name: ship_to_country_code
+        data_type: string
+        description: "Ship-to country (not yet sourced)."
+      - name: ship_to_country_key
+        data_type: bigint
+        description: "dim_country key (not yet sourced)."
+      - name: bill_to_address_line_1
+        data_type: string
+        description: "Bill-to address line 1 (not yet sourced)."
+      - name: bill_to_city
+        data_type: string
+        description: "Bill-to city (not yet sourced)."
+      - name: bill_to_state_province
+        data_type: string
+        description: "Bill-to state or province (not yet sourced)."
+      - name: bill_to_postal_code
+        data_type: string
+        description: "Bill-to postal code (not yet sourced)."
+      - name: bill_to_country_code
+        data_type: string
+        description: "Bill-to country (not yet sourced)."
+      - name: customer_type
+        data_type: string
+        description: "Wholesale, Consumer or Unknown (BigCommerce rows by customer group)."
+      - name: person_type_code
+        data_type: string
+        description: "Not maintained."
+      - name: person_type_desc
+        data_type: string
+        description: "Not maintained."
+      - name: storefront_code
+        data_type: string
+        description: "BigCommerce storefront (US, CA, TT); NULL on D365 rows."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "dim_sales_channel key (not yet sourced)."
+      - name: is_dso_member_flag
+        data_type: boolean
+        description: "DSO member (D365 rows, from Salesforce)."
+      - name: dso_membership_status
+        data_type: string
+        description: "DSO status (D365 rows, from Salesforce)."
+      - name: is_abandoned_cart_email_consent_flag
+        data_type: boolean
+        description: "BigCommerce consent to product review and abandoned-cart emails."
+      - name: bc_tax_exempt_category
+        data_type: string
+        description: "BigCommerce tax-exempt category code."
+      - name: bc_customer_created_datetime
+        data_type: timestamp
+        description: "BigCommerce account created (UTC)."
+      - name: bc_customer_modified_datetime
+        data_type: timestamp
+        description: "BigCommerce account last changed (UTC)."
+      - name: bc_customer_group_id
+        data_type: bigint
+        description: "BigCommerce customer group id (0 = no group)."
+      - name: bc_customer_group_name
+        data_type: string
+        description: "BigCommerce customer group name (pricing tier, e.g. 5_15, Wholesale, DSO)."
+      - name: bc_origin_channel_id
+        data_type: bigint
+        description: "BigCommerce channel the account was created in."
+      - name: is_loyalty_eligible_flag
+        data_type: boolean
+        description: "Loyalty eligibility (not yet sourced)."
+      - name: loyalty_exclusion_reason
+        data_type: string
+        description: "Loyalty exclusion reason (not yet sourced)."
+      - name: customer_status
+        data_type: string
+        description: "Prospect, Active, Inactive or Suspended (D365 invoice activity; BigCommerce rows read Prospect)."
+      - name: is_credit_hold_flag
+        data_type: boolean
+        description: "Not maintained."
+      - name: is_tax_exempt_flag
+        data_type: boolean
+        description: "Tax exempt (Phase 2)."
+      - name: tax_exempt_certificate
+        data_type: string
+        description: "Tax exemption certificate (Phase 2)."
+      - name: currency_code
+        data_type: string
+        description: "D365 account currency."
+      - name: payment_terms
+        data_type: string
+        description: "Payment terms (Phase 2)."
+      - name: credit_limit_amount
+        data_type: decimal(19,4)
+        description: "Credit limit (Phase 2)."
+      - name: first_order_date
+        data_type: date
+        description: "First order date (Phase 2, from invoices)."
+      - name: most_recent_order_date
+        data_type: date
+        description: "Most recent order date (Phase 2, from invoices)."
+      - name: account_created_date
+        data_type: date
+        description: "Account created date."
+      - name: account_created_date_key
+        data_type: int
+        description: "dim_date key of account_created_date."
+      - name: geo_region
+        data_type: string
+        description: "Region (Phase 2)."
+      - name: geo_state_province
+        data_type: string
+        description: "State or province."
+      - name: geo_metro_area
+        data_type: string
+        description: "Metro area (Phase 3)."
+      - name: record_source_table
+        data_type: string
+        description: "Source table of the row."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Version first written."
+      - name: customer_segment_key
+        data_type: bigint
+        description: "dim_customer_segment key (current segment)."
+      - name: scd_change_reason
+        data_type: string
+        description: "Reason for the latest version."
+      - name: customer_segment
+        data_type: string
+        description: "Segment, from dim_customer_segment."
+      - name: lifecycle_stage
+        data_type: string
+        description: "Lifecycle stage, from dim_customer_segment."
+      - name: customer_tier
+        data_type: string
+        description: "Tier, from dim_customer_segment."
+      - name: loyalty_tier
+        data_type: string
+        description: "Loyalty tier, from dim_customer_segment."
+      - name: purchase_frequency_band
+        data_type: string
+        description: "Purchase frequency band, from dim_customer_segment."
+      - name: avg_order_value_band
+        data_type: string
+        description: "Average order value band, from dim_customer_segment."
+      - name: channel_preference
+        data_type: string
+        description: "Channel preference, from dim_customer_segment."
+      - name: segment_display_name
+        data_type: string
+        description: "Segment display name."
+      - name: segment_sort_order
+        data_type: int
+        description: "Segment sort order."
+      - name: customer_age_days
+        data_type: int
+        description: "Days since account_created_date."

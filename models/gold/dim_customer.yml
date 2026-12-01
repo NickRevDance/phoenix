@@ -44,6 +44,7 @@ models:
       - name: customer_key
         tests: [not_null]
       - name: customer_id
+        description: Source-native id. D365 rows the account number; BigCommerce rows the customer id plus storefront code (e.g. 9CA), because one id can exist in more than one store. bc_customer_id holds the bare BigCommerce id.
         tests: [not_null]
       - name: source_system
         tests: [not_null]
@@ -73,6 +74,20 @@ models:
           - accepted_values:
               arguments:
                 values: ['Active', 'Inactive', 'D', 'C']
+      - name: is_abandoned_cart_email_consent_flag
+        description: BigCommerce accepts_product_review_abandoned_cart_emails (consent to product review and abandoned-cart emails). Type 1. NULL on D365 rows and the -1 member.
+      - name: bc_tax_exempt_category
+        description: BigCommerce tax_exempt_category code, blank kept as stored. Type 1. NULL on D365 rows and the -1 member.
+      - name: bc_customer_created_datetime
+        description: BigCommerce customer date_created (UTC). Type 1. NULL on D365 rows and the -1 member.
+      - name: bc_customer_modified_datetime
+        description: BigCommerce customer date_modified (UTC). Type 1, outside customer_change_hash, so a modification never versions the row. NULL on D365 rows and the -1 member.
+      - name: bc_customer_group_id
+        description: BigCommerce customer_group_id (0 = no group). Type 1. NULL on D365 rows and the -1 member.
+      - name: bc_customer_group_name
+        description: BigCommerce customer group name for bc_customer_group_id in the same store (e.g. 5_15, Wholesale, DSO, Pending). Drives customer_type on BigCommerce rows. Type 1.
+      - name: bc_origin_channel_id
+        description: BigCommerce origin_channel_id, the sales channel the account was created in. Type 1. NULL on D365 rows and the -1 member.
       - name: customer_segment_key
         description: FK to dim_customer_segment, the segment's current row (Type 1). NULL on the -1 member.
         tests:

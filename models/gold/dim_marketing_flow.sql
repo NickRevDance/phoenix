@@ -36,7 +36,7 @@ final as (
 
     select
           xxhash64(f.id)                                                        as marketing_flow_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , f.id                                                                  as flow_id
         , f.name                                                                as flow_name
         , f.status                                                              as flow_status
@@ -54,6 +54,28 @@ final as (
     left join tags tg
         on tg.flow_id = f.id
 
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as marketing_flow_key
+        , 'Klaviyo' as source_system
+        , 'UNKNOWN' as flow_id
+        , 'Unknown' as flow_name
+        , cast(null as string) as flow_status
+        , cast(null as boolean) as is_archived
+        , cast(null as string) as trigger_type
+        , cast(null as string) as send_channel
+        , cast(null as bigint) as message_count
+        , cast(null as array<string>) as tag_names
+        , cast(null as timestamp) as flow_created_datetime_utc
+        , cast(null as timestamp) as flow_updated_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+
 )
 
 select * from final
+union all
+select * from unknown_member

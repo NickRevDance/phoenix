@@ -83,6 +83,7 @@ SELECT
     , u.is_free_shipping
     , u.sku
     , u.custom_url
+    , {{ url_key('u.custom_url') }} AS url_key
     , u.warranty
     , u.search_keywords
     , u.availability_description

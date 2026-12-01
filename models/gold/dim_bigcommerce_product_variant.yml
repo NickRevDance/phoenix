@@ -13,6 +13,16 @@ models:
       - name: product_key
         description: md5(UPC) of the DIM_PRODUCT row whose UPC equals the SKU; '-1' when none.
         data_tests: [not_null]
+      - name: source_system
+        description: Always 'BigCommerce'.
+      - name: product_url_key
+        description: silver_bigcommerce_product.url_key, the normalised custom_url (lower-case, no query string, one trailing slash). Join key for GA4 landing pages.
+      - name: brand_url_key
+        description: silver_bigcommerce_brand.url_key for the product's brand; NULL when the brand id doesn't resolve.
+      - name: category_url_keys
+        description: Distinct normalised category paths (silver_bigcommerce_category_tree.url_key) for the product's categories, sorted, comma-separated. Sorted on their own, so position does not line up with category_names.
+      - name: record_source_table
+        description: Raw table the variant row came from.
       - name: category_names
         description: Comma-separated storefront category names the parent product is assigned to.
       - name: list_price

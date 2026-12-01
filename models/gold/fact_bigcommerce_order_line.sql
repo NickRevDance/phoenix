@@ -14,6 +14,8 @@ orders as (
         , o.store_code
         , o.bigcommerce_order_id
         , o.bigcommerce_customer_key
+        , o.customer_key
+        , o.d365_sales_order_id
         , o.sales_channel_key
         , o.order_date_key
         , o.order_date
@@ -95,8 +97,11 @@ final as (
         , l.order_id                                                                    as bigcommerce_order_id
         , l.id                                                                          as bigcommerce_order_line_id
         , o.bigcommerce_customer_key
+        , o.customer_key
         , o.sales_channel_key
         , o.order_date_key
+        , 'BigCommerce'                                                                 as source_system
+        , o.d365_sales_order_id
         , o.order_date
         , o.order_status
         , o.is_sale_order

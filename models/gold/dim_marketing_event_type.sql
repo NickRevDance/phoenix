@@ -11,7 +11,7 @@ final as (
 
     select
           xxhash64(m.id)                                                        as marketing_event_type_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , m.id                                                                  as metric_id
         , m.name                                                                as metric_name
         , m.integration_name
@@ -38,6 +38,27 @@ final as (
         , {{ audit_columns() }}
     from metric m
 
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as marketing_event_type_key
+        , 'Klaviyo' as source_system
+        , 'UNKNOWN' as metric_id
+        , 'Unknown' as metric_name
+        , cast(null as string) as integration_name
+        , cast(null as string) as integration_category
+        , cast(null as string) as message_event_type
+        , cast(null as string) as message_channel
+        , cast(null as boolean) as is_conversion_metric
+        , cast(null as timestamp) as metric_created_datetime_utc
+        , cast(null as timestamp) as metric_updated_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+
 )
 
 select * from final
+union all
+select * from unknown_member

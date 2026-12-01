@@ -13,6 +13,8 @@ models:
       - name: store_code
         description: Storefront the row came from (US, CA, TT), from the source schema.
         data_tests: [not_null]
+      - name: url_key
+        description: "Normalised custom_url (url_key macro): trimmed, lower-case, query string and fragment removed, exactly one trailing slash; NULL when blank. Join key for the catalogue and GA4 landing pages."
   - name: silver_bigcommerce_category_tree
     description: "BigCommerce category_tree, all live stores unioned (store_code US / CA / TT). Storefront categories. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
     data_tests:
@@ -25,6 +27,8 @@ models:
       - name: store_code
         description: Storefront the row came from (US, CA, TT), from the source schema.
         data_tests: [not_null]
+      - name: url_key
+        description: "Normalised path (url_key macro): trimmed, lower-case, query string and fragment removed, exactly one trailing slash; NULL when blank. Join key for the catalogue and GA4 landing pages."
   - name: silver_bigcommerce_customer
     description: "BigCommerce customer, all live stores unioned (store_code US / CA / TT). Registered customer accounts. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
     data_tests:
@@ -185,6 +189,8 @@ models:
       - name: store_code
         description: Storefront the row came from (US, CA, TT), from the source schema.
         data_tests: [not_null]
+      - name: url_key
+        description: "Normalised custom_url (url_key macro): trimmed, lower-case, query string and fragment removed, exactly one trailing slash; NULL when blank. Join key for the catalogue and GA4 landing pages."
   - name: silver_bigcommerce_product_category
     description: "BigCommerce product_category, all live stores unioned (store_code US / CA / TT). Product to category assignments (many per product). Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
     data_tests:
