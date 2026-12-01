@@ -7,11 +7,11 @@ models:
       reporting and whether it is the conversion metric (var klaviyo_conversion_metric_id, Order Confirmation).
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: marketing_event_type_key
         description: xxhash64(metric id).
         data_tests: [not_null, unique]
@@ -34,11 +34,11 @@ models:
       excluded audiences, and tags. A campaign with more than one message is an A/B test (is_ab_test).
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: campaign_key
         description: xxhash64(campaign id).
         data_tests: [not_null, unique]
@@ -55,11 +55,11 @@ models:
     description: One row per Klaviyo flow (automation) with status, trigger type, channels, message count and tags.
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: marketing_flow_key
         description: xxhash64(flow id).
         data_tests: [not_null, unique]
@@ -70,11 +70,11 @@ models:
       and the step's UTM parameters.
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: marketing_flow_message_key
         description: xxhash64(flow message id).
         data_tests: [not_null, unique]
@@ -91,11 +91,11 @@ models:
       counts come from Fivetran's membership tables, where removals only apply at the weekly re-sync.
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: audience_key
         description: xxhash64(audience_type, id).
         data_tests: [not_null, unique]
@@ -111,12 +111,26 @@ models:
       customer_code = D365 customer account), email and SMS consent, suppression, list/segment counts and
       Klaviyo predictive analytics. Email is the cross-stack join key to BigCommerce and Salesforce.
     columns:
+      - name: customer_key
+        description: dim_customer key of the governed customer the profile resolves to in bridge_customer_identity (current Klaviyo Profile row; studio id, then email); -1 when unresolved and on the -1 member.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: is_email_marketable
+        description: Klaviyo subscriptions.email.marketing.can_receive_email_marketing (was can_receive_email_marketing).
+      - name: is_sms_marketable
+        description: Klaviyo subscriptions.sms.marketing.can_receive_sms_marketing (was can_receive_sms_marketing).
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: marketing_profile_key
         description: xxhash64(profile id).
         data_tests: [not_null, unique]
@@ -140,11 +154,11 @@ models:
       message Klaviyo attributes it to (Klaviyo's attribution window). Dates are in the Klaviyo account timezone.
     columns:
       - name: source_system
-        description: Source system of the row ('klaviyo'). Lets other marketing sources join this table later.
+        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['klaviyo']
+                values: ['Klaviyo']
       - name: event_id
         data_tests: [not_null, unique]
       - name: marketing_event_type_key
@@ -165,7 +179,7 @@ models:
       - name: credited_message_type
         description: campaign or flow; NULL when the event has no sending or attributed message.
       - name: campaign_key
-        description: xxhash64(campaign id) of the sending or attributed campaign; NULL when not campaign-credited.
+        description: xxhash64(campaign id) of the sending or attributed campaign; -1 when the event is not campaign-credited (flow events, site and order events).
         data_tests:
           - relationships:
               arguments:
@@ -174,7 +188,7 @@ models:
               config:
                 severity: warn
       - name: marketing_flow_message_key
-        description: xxhash64(flow message id) of the sending or attributed flow message; NULL when not flow-credited.
+        description: xxhash64(flow message id) of the sending or attributed flow message; -1 when the event is not flow-credited.
       - name: is_attributed_event
         description: True when the event is credited through Klaviyo attribution rather than being a message event itself.
       - name: conversion_value
@@ -199,6 +213,12 @@ models:
       conversions and attributed revenue, with Klaviyo-style rates. Rebuilt from fact_marketing_event, so it will not
       tie exactly to the Klaviyo UI (Klaviyo's Reporting API campaign report is not available through Fivetran).
     columns:
+      - name: source_system
+        description: Always 'Klaviyo'.
+        data_tests: [not_null]
+      - name: send_date_key
+        description: dim_date key of send_date (UTC date of send_datetime_utc); -1 when the campaign has no send time.
+        data_tests: [not_null]
       - name: campaign_key
         data_tests: [not_null, unique]
       - name: delivered
@@ -219,6 +239,9 @@ models:
               - flow_message_id
               - event_date
     columns:
+      - name: source_system
+        description: Always 'Klaviyo'.
+        data_tests: [not_null]
       - name: marketing_flow_performance_daily_key
         data_tests: [not_null, unique]
 
@@ -241,5 +264,13 @@ models:
       share who placed a BigCommerce sale order (joined by email) within 90 and 180 days, with that revenue in USD.
       is_complete_90d / is_complete_180d flag cohorts whose window has fully elapsed.
     columns:
+      - name: source_system
+        description: Always 'Klaviyo'.
+        data_tests: [not_null]
+      - name: cohort_month_date_key
+        description: dim_date key of cohort_month (first day of the cohort month).
+        data_tests: [not_null]
+      - name: source_system
+        description: Always 'Klaviyo'. NULL on dev snapshot rows written before the column existed (the table never full-refreshes).
       - name: marketing_flow_cohort_key
         data_tests: [not_null, unique]

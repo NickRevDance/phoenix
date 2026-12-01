@@ -33,6 +33,7 @@ final as (
     select
           xxhash64(m.flow_message_id, m.event_date)                             as marketing_flow_performance_daily_key
         , m.marketing_flow_message_key
+        , 'Klaviyo'                                                             as source_system
         , m.flow_message_id
         , fm.flow_message_name
         , fm.send_channel

@@ -20,6 +20,7 @@ brand as (
           b.store_code
         , b.id
         , b.name
+        , b.url_key
     from {{ ref('silver_bigcommerce_brand') }} b
 
 ),
@@ -30,6 +31,7 @@ category as (
           pc.store_code
         , pc.product_id
         , array_join(array_sort(collect_set(ct.name)), ', ')    as category_names
+        , array_join(array_sort(collect_set(ct.url_key)), ', ') as category_url_keys
     from {{ ref('silver_bigcommerce_product_category') }} pc
     inner join {{ ref('silver_bigcommerce_category_tree') }} ct
         on ct.store_code = pc.store_code
@@ -80,6 +82,11 @@ final as (
         , cast(p.reviews_rating_sum / nullif(p.reviews_count, 0) as decimal(9,4)) as product_average_rating
         , p.date_created                                                as product_created_datetime_utc
         , p.date_modified                                               as product_modified_datetime_utc
+        , 'BigCommerce'                                                 as source_system
+        , p.url_key                                                     as product_url_key
+        , b.url_key                                                     as brand_url_key
+        , c.category_url_keys
+        , 'phoenix_raw.big_commerce_' || lower(v.store_code) || '.product_variant' as record_source_table
         , {{ audit_columns() }}
     from variant v
     left join product p
@@ -104,6 +111,7 @@ final as (
         , cast(null as bigint), cast(null as bigint), cast(null as string)
         , cast(null as bigint), cast(null as bigint), cast(null as bigint), cast(null as decimal(9,4))
         , cast(null as timestamp), cast(null as timestamp)
+        , 'BigCommerce', cast(null as string), cast(null as string), cast(null as string), 'Reserved member'
         , {{ audit_columns() }}
 
 )

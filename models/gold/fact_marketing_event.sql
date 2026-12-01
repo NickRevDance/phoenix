@@ -72,7 +72,7 @@ final as (
 
     select
           xxhash64(r.id)                                                        as marketing_event_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , r.id                                                                  as event_id
         , r.uuid                                                                as event_uuid
         , xxhash64(r.metric_id)                                                 as marketing_event_type_key
@@ -92,13 +92,14 @@ final as (
             when r.credited_campaign_id is not null then 'campaign'
             when r.credited_flow_message_id is not null then 'flow'
           end                                                                   as credited_message_type
-        , case when r.credited_campaign_id is not null then xxhash64(r.credited_campaign_id) end         as campaign_key
+        , case when r.credited_campaign_id is not null then xxhash64(r.credited_campaign_id) else {{ unknown_member_key() }} end as campaign_key
         , r.credited_campaign_id                                                as campaign_id
-        , case when r.credited_flow_message_id is not null then xxhash64(r.credited_flow_message_id) end as marketing_flow_message_key
+        , case when r.credited_flow_message_id is not null then xxhash64(r.credited_flow_message_id) else {{ unknown_member_key() }} end as marketing_flow_message_key
         , r.credited_flow_message_id                                            as flow_message_id
         , case
             when coalesce(r.flow_id, r.attributed_flow_id, fm.flow_id) is not null
             then xxhash64(coalesce(r.flow_id, r.attributed_flow_id, fm.flow_id))
+            else {{ unknown_member_key() }}
           end                                                                   as marketing_flow_key
         , coalesce(r.flow_id, r.attributed_flow_id, fm.flow_id)                 as flow_id
         , r.campaign_id is null and r.flow_message_id is null

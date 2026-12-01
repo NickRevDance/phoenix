@@ -32,6 +32,7 @@ SELECT
     , u.sort_order
     , u.tree_id
     , u.path
+    , {{ url_key('u.path') }} AS url_key
     , u.image_url
     , u.name
     , u._fivetran_synced

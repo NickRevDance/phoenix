@@ -27,5 +27,6 @@ SELECT
     , u.search_keywords
     , u.id
     , u.custom_url
+    , {{ url_key('u.custom_url') }} AS url_key
     , u._fivetran_synced
 FROM u

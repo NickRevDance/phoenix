@@ -30,6 +30,7 @@ audience as (
 
     select a.*
     from {{ ref('dim_audience') }} a
+    where a.audience_key <> {{ unknown_member_key() }}
 
 ),
 
@@ -74,6 +75,7 @@ final as (
           s.snapshot_date
         , cast(date_format(s.snapshot_date, 'yyyyMMdd') as int)                 as snapshot_date_key
         , a.audience_key
+        , 'Klaviyo'                                                             as source_system
         , a.audience_type
         , a.audience_id
         , a.audience_name

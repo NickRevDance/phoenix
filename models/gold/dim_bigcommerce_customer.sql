@@ -64,6 +64,11 @@ final as (
         , {{ amount('coalesce(s.lifetime_net_merchandise_amount, 0)') }}     as lifetime_net_merchandise_amount
         , {{ amount('coalesce(s.lifetime_net_merchandise_amount_usd, 0)') }} as lifetime_net_merchandise_amount_usd
         , {{ amount('coalesce(s.net_merchandise_amount_usd_365d, 0)') }}     as net_merchandise_amount_usd_365d
+        , xxhash64(concat(cast(c.id as string), c.store_code), 'BigCommerce') as customer_key
+        , coalesce(cast(date_format(s.first_order_date, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as first_order_date_key
+        , coalesce(cast(date_format(s.last_order_date, 'yyyyMMdd') as int), {{ unknown_member_key() }})  as last_order_date_key
+        , 'BigCommerce'                                                 as source_system
+        , 'phoenix_raw.big_commerce_' || lower(c.store_code) || '.customer' as record_source_table
         , {{ audit_columns() }}
     from customer c
     left join customer_group g
@@ -100,6 +105,11 @@ final as (
         , {{ amount('0') }}                                             as lifetime_net_merchandise_amount
         , {{ amount('0') }}                                             as lifetime_net_merchandise_amount_usd
         , {{ amount('0') }}                                             as net_merchandise_amount_usd_365d
+        , cast({{ unknown_member_key() }} as bigint)                    as customer_key
+        , cast({{ unknown_member_key() }} as int)                       as first_order_date_key
+        , cast({{ unknown_member_key() }} as int)                       as last_order_date_key
+        , 'BigCommerce'                                                 as source_system
+        , 'Reserved member'                                             as record_source_table
         , {{ audit_columns() }}
 
 )

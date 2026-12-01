@@ -54,6 +54,13 @@ customer_versions as (
         , snap_c.sales_channel_key
         , snap_c.is_dso_member_flag
         , snap_c.dso_membership_status
+        , case when stg.customer_key is not null then stg.is_abandoned_cart_email_consent_flag else snap_c.is_abandoned_cart_email_consent_flag end as is_abandoned_cart_email_consent_flag
+        , case when stg.customer_key is not null then stg.bc_tax_exempt_category else snap_c.bc_tax_exempt_category end as bc_tax_exempt_category
+        , case when stg.customer_key is not null then stg.bc_customer_created_datetime else snap_c.bc_customer_created_datetime end as bc_customer_created_datetime
+        , case when stg.customer_key is not null then stg.bc_customer_modified_datetime else snap_c.bc_customer_modified_datetime end as bc_customer_modified_datetime
+        , case when stg.customer_key is not null then stg.bc_customer_group_id else snap_c.bc_customer_group_id end as bc_customer_group_id
+        , case when stg.customer_key is not null then stg.bc_customer_group_name else snap_c.bc_customer_group_name end as bc_customer_group_name
+        , case when stg.customer_key is not null then stg.bc_origin_channel_id else snap_c.bc_origin_channel_id end as bc_origin_channel_id
         , snap_c.is_loyalty_eligible_flag
         , snap_c.loyalty_exclusion_reason
         , snap_c.customer_status
@@ -127,6 +134,13 @@ unknown_member as (
         , cast(null as bigint)                        as sales_channel_key
         , cast(null as boolean)                       as is_dso_member_flag
         , cast(null as string)                        as dso_membership_status
+        , cast(null as boolean)                       as is_abandoned_cart_email_consent_flag
+        , cast(null as string)                        as bc_tax_exempt_category
+        , cast(null as timestamp)                     as bc_customer_created_datetime
+        , cast(null as timestamp)                     as bc_customer_modified_datetime
+        , cast(null as bigint)                        as bc_customer_group_id
+        , cast(null as string)                        as bc_customer_group_name
+        , cast(null as bigint)                        as bc_origin_channel_id
         , cast(null as boolean)                       as is_loyalty_eligible_flag
         , cast(null as string)                        as loyalty_exclusion_reason
         , 'Unknown'                                   as customer_status

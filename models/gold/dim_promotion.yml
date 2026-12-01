@@ -73,6 +73,8 @@ models:
                 expression: "between 0 and 1"
               config:
                 where: "discount_value_unit = 'PERCENT'"
+      - name: bc_promotion_id
+        description: BigCommerce promotion-engine id on BigCommerce promotion rows, which are built from the distinct numeric discount ids on observed order discounts (source_promotion_id is 'promotion-' plus this id, since coupon and promotion ids overlap). The key fact_discount_application resolves promotion discounts on, with the storefront. Not in the change hash.
       - name: bc_coupon_id
         description: BigCommerce coupon id on BigCommerce coupon rows (same as source_promotion_id). Not in the change hash.
       - name: generic_coupon_code

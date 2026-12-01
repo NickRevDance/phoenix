@@ -27,6 +27,24 @@ models:
               arguments:
                 to: ref('dim_bigcommerce_customer')
                 field: bigcommerce_customer_key
+      - name: customer_key
+        description: dim_customer key of the storefront customer (xxhash64(customer id + store_code, 'BigCommerce'), the dim_customer BigCommerce row); -1 for guest orders and customers not in the customer table.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: shipped_date_key
+        description: dim_date key of order_shipped_datetime_utc (UTC date); -1 when the order has not shipped.
+        data_tests: [not_null]
+      - name: source_system
+        description: Always 'BigCommerce'.
+        data_tests: [not_null]
+      - name: d365_sales_order_id
+        description: D365 SALESID the web order posted as, from silver_d365_sales_table.bigcommerce_order_id (REVINTEGRATIONID) and store. The first SALESID when a web order posted as more than one (37 orders on 2026-12-01); NULL until posted, and for orders before the link existed.
       - name: sales_channel_key
         description: DIM_SALES_CHANNEL row whose storefront_code matches store_code (BC_US, BC_CA, BC_TT).
         data_tests:

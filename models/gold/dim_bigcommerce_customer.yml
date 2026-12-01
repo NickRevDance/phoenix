@@ -11,6 +11,18 @@ models:
       - name: bigcommerce_customer_key
         description: xxhash64(store_code, customer id); -1 reserved for guests and unknown customers.
         data_tests: [is_valid_key]
+      - name: customer_key
+        description: dim_customer key of the same customer (xxhash64(customer id + store_code, 'BigCommerce')); -1 on the guest / unknown row.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: source_system
+        description: Always 'BigCommerce'.
       - name: customer_group_name
         description: customer_group.name (pricing tier such as 5_15, Wholesale, DSO, TSD).
       - name: accepts_abandoned_cart_emails

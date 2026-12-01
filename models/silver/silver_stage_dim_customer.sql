@@ -93,6 +93,14 @@ d365_customer_base as (
         , coalesce(d.is_dso_member_flag, false) as is_dso_member_flag  -- EDW-135 item 7: false when the account has no Salesforce match
         , d.dso_membership_status  -- NULL when the account has no Salesforce match
 
+        , cast(null as boolean)   as is_abandoned_cart_email_consent_flag  -- BigCommerce only
+        , cast(null as string)    as bc_tax_exempt_category  -- BigCommerce only
+        , cast(null as timestamp) as bc_customer_created_datetime  -- BigCommerce only
+        , cast(null as timestamp) as bc_customer_modified_datetime  -- BigCommerce only
+        , cast(null as bigint)    as bc_customer_group_id  -- BigCommerce only
+        , cast(null as string)    as bc_customer_group_name  -- BigCommerce only
+        , cast(null as bigint)    as bc_origin_channel_id  -- BigCommerce only
+
     from {{ ref('silver_d365_customer_table') }} c
     left join {{ ref('silver_d365_dir_party') }} dp
         on c.PARTY = dp.RECID
@@ -103,32 +111,29 @@ d365_customer_base as (
 
 ),
 
-bc_customer_dedup as (
+bc_customer_group as (
 
-    -- bc.customer_header carries 54 duplicate customer_id values (30,261
-    -- rows / 30,207 distinct ids, confirmed live 2026-09-03) -- keep the
-    -- most-recently-modified row per id so customer_id is a safe grain key.
     select
-        bc.*
-        , row_number() over (
-            partition by bc.customer_id
-            order by bc.date_modified desc, bc.date_created desc
-          ) as rn
-    from {{ ref('silver_bc_customer') }} bc
+          g.store_code
+        , g.id
+        , g.name
+    from {{ ref('silver_bigcommerce_customer_group') }} g
 
 ),
 
 bc_customer_base as (
 
+    -- Fivetran customer, one row per storefront account. customer_id is id + store (the bridge's
+    -- BigCommerce identity id) because the same id exists in more than one store.
     select
 
-          cast(bc.customer_id as string) as customer_id
+          concat(cast(bc.id as string), bc.store_code) as customer_id
         , 'BigCommerce'  as source_system
-        , 'silver_bc_customer' as record_source_table
+        , 'silver_bigcommerce_customer' as record_source_table
         , cast(null as string) as d365_customer_id
-        , cast(bc.customer_id as string) as bc_customer_id
+        , cast(bc.id as string) as bc_customer_id
         , cast(null as string) as sf_customer_id  -- Source once available: Salesforce customer source not yet wired -- Phase 2 per spec
-        , cast(null as string) as customer_code  -- no distinct customer-code field on bc.customer_header beyond customer_id itself
+        , cast(null as string) as customer_code  -- no customer code in BigCommerce beyond the id itself
 
         , case
             when nullif(trim(bc.company), '') is not null then bc.company
@@ -140,27 +145,27 @@ bc_customer_base as (
         , bc.email       as email
         , bc.phone       as phone_primary
 
-        , cast(null as string) as ship_to_address_line_1  -- Source once available: BigCommerce address book is a separate per-customer/per-order entity -- not yet ingested via BYOD
-        , cast(null as string) as ship_to_address_line_2  -- Source once available: BigCommerce address book
-        , cast(null as string) as ship_to_city  -- Source once available: BigCommerce address book
-        , cast(null as string) as ship_to_state_province  -- Source once available: BigCommerce address book
-        , cast(null as string) as ship_to_postal_code  -- Source once available: BigCommerce address book
-        , cast(null as string) as ship_to_country_code  -- Source once available: BigCommerce address book
-        , cast(null as string) as bill_to_address_line_1  -- Source once available: BigCommerce address book
-        , cast(null as string) as bill_to_city  -- Source once available: BigCommerce address book
-        , cast(null as string) as bill_to_state_province  -- Source once available: BigCommerce address book
-        , cast(null as string) as bill_to_postal_code  -- Source once available: BigCommerce address book
-        , cast(null as string) as bill_to_country_code  -- Source once available: BigCommerce address book
+        , cast(null as string) as ship_to_address_line_1  -- Source once available: BigCommerce customer address book is not landed
+        , cast(null as string) as ship_to_address_line_2  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as ship_to_city  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as ship_to_state_province  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as ship_to_postal_code  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as ship_to_country_code  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as bill_to_address_line_1  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as bill_to_city  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as bill_to_state_province  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as bill_to_postal_code  -- Source once available: BigCommerce customer address book
+        , cast(null as string) as bill_to_country_code  -- Source once available: BigCommerce customer address book
 
         , case
-            when bc.customer_group_description is null then 'Unknown'
-            when bc.customer_group_description in ('Rev_Up_Employee', 'Marketing Samples', 'TEST GROUP', 'UK Test') then 'Unknown'
-            when bc.customer_group_description in ('Pending', 'Denied') then 'Consumer'
+            when g.name is null then 'Unknown'
+            when g.name in ('Rev_Up_Employee', 'Marketing Samples', 'TEST GROUP', 'UK Test') then 'Unknown'
+            when g.name in ('Pending', 'Denied') then 'Consumer'
             else 'Wholesale'
           end as customer_type  -- C1 / EDW-147: BigCommerce customer group; Pending and Denied = Consumer, internal/test/unmapped = Unknown, every other group (incl. Inactive) = Wholesale
-        , bc.store as storefront_code  -- BC storefront: US, CA
+        , bc.store_code as storefront_code  -- US, CA, TT
 
-        , cast(null as string) as currency_code  -- Source once available: currency is transaction-level in BigCommerce, no per-customer currency column on bc.customer_header
+        , cast(null as string) as currency_code  -- Source once available: currency is transaction-level in BigCommerce
         , cast(null as string) as d365_payment_terms  -- not applicable -- BigCommerce customers are not on D365 payment terms
         , cast(null as decimal(19,4)) as d365_credit_limit_amount  -- not applicable -- BigCommerce customers do not carry a D365 credit limit
 
@@ -171,8 +176,18 @@ bc_customer_base as (
         , cast(null as boolean) as is_dso_member_flag  -- Source once available: Salesforce joins on the D365 account number, so BigCommerce rows wait on BRIDGE_CUSTOMER_IDENTITY (EDW-116)
         , cast(null as string) as dso_membership_status  -- Source once available: same as is_dso_member_flag
 
-    from bc_customer_dedup bc
-    where bc.rn = 1
+        , bc.accepts_product_review_abandoned_cart_emails as is_abandoned_cart_email_consent_flag
+        , bc.tax_exempt_category as bc_tax_exempt_category
+        , bc.date_created        as bc_customer_created_datetime
+        , bc.date_modified       as bc_customer_modified_datetime
+        , bc.customer_group_id   as bc_customer_group_id
+        , g.name                 as bc_customer_group_name
+        , bc.origin_channel_id   as bc_origin_channel_id
+
+    from {{ ref('silver_bigcommerce_customer') }} bc
+    left join bc_customer_group g
+        on g.store_code = bc.store_code
+       and g.id = bc.customer_group_id
 
 ),
 
@@ -267,6 +282,14 @@ final as (
                 coalesce(c.dso_membership_status, '')
             ), 256
           ) as customer_change_hash
+
+        , c.is_abandoned_cart_email_consent_flag
+        , c.bc_tax_exempt_category
+        , c.bc_customer_created_datetime
+        , c.bc_customer_modified_datetime
+        , c.bc_customer_group_id
+        , c.bc_customer_group_name
+        , c.bc_origin_channel_id
 
         , c.record_source_table
         , current_timestamp() as etl_insert_datetime

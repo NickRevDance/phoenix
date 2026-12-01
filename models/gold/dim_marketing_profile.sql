@@ -27,6 +27,18 @@ membership as (
 
 ),
 
+resolved_customer as (
+
+    -- the governed customer each Klaviyo profile resolves to in the identity bridge (-1 unresolved)
+    select
+          b.source_identity_id                                                  as profile_id
+        , b.customer_key
+    from {{ ref('bridge_customer_identity') }} b
+    where b.source_system = 'Klaviyo'
+      and b.is_current_row = 1
+
+),
+
 segment_membership as (
 
     select
@@ -41,8 +53,9 @@ final as (
 
     select
           xxhash64(p.id)                                                        as marketing_profile_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , p.id                                                                  as profile_id
+        , coalesce(rc.customer_key, cast({{ unknown_member_key() }} as bigint)) as customer_key
         , p.email
         , substring_index(p.email, '@', -1)                                     as email_domain
         , p.phone_number
@@ -68,11 +81,11 @@ final as (
         , p.subscriptions_email_marketing_timestamp                             as email_marketing_consent_datetime_utc
         , p.subscriptions_email_marketing_method                                as email_marketing_consent_method
         , p.subscriptions_email_marketing_method_detail                         as email_marketing_consent_method_detail
-        , p.subscriptions_email_marketing_can_receive_email_marketing           as can_receive_email_marketing
+        , p.subscriptions_email_marketing_can_receive_email_marketing           as is_email_marketable
         , p.subscriptions_sms_marketing_consent                                 as sms_marketing_consent
         , p.subscriptions_sms_marketing_timestamp                               as sms_marketing_consent_datetime_utc
         , p.subscriptions_sms_marketing_method                                  as sms_marketing_consent_method
-        , p.subscriptions_sms_marketing_can_receive_sms_marketing               as can_receive_sms_marketing
+        , p.subscriptions_sms_marketing_can_receive_sms_marketing               as is_sms_marketable
         , s.person_id is not null                                               as is_suppressed
         , s.reason                                                              as suppression_reason
         , s.timestamp                                                           as suppression_datetime_utc
@@ -98,7 +111,70 @@ final as (
         on m.person_id = p.id
     left join segment_membership sm
         on sm.person_id = p.id
+    left join resolved_customer rc
+        on rc.profile_id = p.id
+
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as marketing_profile_key
+        , 'Klaviyo' as source_system
+        , 'UNKNOWN' as profile_id
+        , cast({{ unknown_member_key() }} as bigint) as customer_key
+        , cast(null as string) as email
+        , cast(null as string) as email_domain
+        , cast(null as string) as phone_number
+        , cast(null as string) as external_id
+        , cast(null as string) as customer_code
+        , cast(null as string) as studio_id
+        , cast(null as string) as first_name
+        , cast(null as string) as last_name
+        , cast(null as string) as organization
+        , cast(null as string) as organization_type
+        , cast(null as string) as city
+        , cast(null as string) as region
+        , cast(null as string) as country
+        , cast(null as string) as zip
+        , cast(null as string) as timezone
+        , cast(null as string) as customer_group
+        , cast(null as string) as bigcommerce_customer_group
+        , cast(null as string) as loyalty_tier
+        , cast(null as string) as salesforce_account_status
+        , cast(null as string) as fy27_recital_segment
+        , cast(null as string) as buyer_persona
+        , cast(null as string) as email_marketing_consent
+        , cast(null as timestamp) as email_marketing_consent_datetime_utc
+        , cast(null as string) as email_marketing_consent_method
+        , cast(null as string) as email_marketing_consent_method_detail
+        , cast(null as boolean) as is_email_marketable
+        , cast(null as string) as sms_marketing_consent
+        , cast(null as timestamp) as sms_marketing_consent_datetime_utc
+        , cast(null as string) as sms_marketing_consent_method
+        , cast(null as boolean) as is_sms_marketable
+        , cast(null as boolean) as is_suppressed
+        , cast(null as string) as suppression_reason
+        , cast(null as timestamp) as suppression_datetime_utc
+        , cast(null as bigint) as list_count
+        , cast(null as bigint) as segment_count
+        , cast(null as decimal(38,6)) as historic_clv
+        , cast(null as decimal(38,6)) as predicted_clv
+        , cast(null as decimal(38,6)) as total_clv
+        , cast(null as double) as historic_order_count
+        , cast(null as double) as predicted_order_count
+        , cast(null as decimal(38,6)) as average_order_value
+        , cast(null as double) as average_days_between_orders
+        , cast(null as double) as churn_probability
+        , cast(null as date) as expected_next_order_date
+        , cast(null as timestamp) as profile_created_datetime_utc
+        , cast(null as timestamp) as profile_updated_datetime_utc
+        , cast(null as timestamp) as last_event_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
 
 )
 
 select * from final
+union all
+select * from unknown_member

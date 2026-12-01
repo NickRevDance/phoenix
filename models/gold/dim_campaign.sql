@@ -69,7 +69,7 @@ final as (
 
     select
           xxhash64(c.id)                                                        as campaign_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , c.id                                                                  as campaign_id
         , c.name                                                                as campaign_name
         , c.status                                                              as campaign_status
@@ -102,6 +102,41 @@ final as (
     left join tags tg
         on tg.campaign_id = c.id
 
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as campaign_key
+        , 'Klaviyo' as source_system
+        , 'UNKNOWN' as campaign_id
+        , 'Unknown' as campaign_name
+        , cast(null as string) as campaign_status
+        , cast(null as boolean) as is_archived
+        , cast(null as string) as send_channel
+        , cast(null as bigint) as message_count
+        , cast(null as boolean) as is_ab_test
+        , cast(null as string) as subject_line
+        , cast(null as string) as preview_text
+        , cast(null as string) as from_email
+        , cast(null as string) as from_label
+        , cast(null as timestamp) as send_datetime_utc
+        , cast(null as timestamp) as scheduled_datetime_utc
+        , cast(null as string) as send_strategy_method
+        , cast(null as boolean) as is_smart_sending
+        , cast(null as boolean) as is_utm_tracking_added
+        , cast(null as array<string>) as included_audience_ids
+        , cast(null as array<string>) as included_audience_names
+        , cast(null as array<string>) as excluded_audience_ids
+        , cast(null as array<string>) as excluded_audience_names
+        , cast(null as array<string>) as tag_names
+        , cast(null as timestamp) as campaign_created_datetime_utc
+        , cast(null as timestamp) as campaign_updated_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+
 )
 
 select * from final
+union all
+select * from unknown_member

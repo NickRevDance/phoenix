@@ -19,6 +19,21 @@ models:
               arguments:
                 to: ref('fact_bigcommerce_order_line')
                 field: bigcommerce_order_line_key
+      - name: customer_key
+        description: dim_customer key of the order's storefront customer (from the line); -1 guest or unknown.
+        data_tests: [not_null]
+      - name: promotion_key
+        description: dim_promotion key, resolved as in fact_discount_application. Coupon discounts to the store's coupon row (coupon id from order_coupon on store + order + code), promotion-engine discounts to the store's bc_promotion_id row, manual discounts to 0 (NO_PROMOTION), -1 when unresolved.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_promotion')
+                field: promotion_key
+              config:
+                severity: warn
+      - name: source_system
+        description: Always 'BigCommerce'.
       - name: discount_name
         description: order_product_discount.name (promotion or coupon name).
       - name: coupon_code

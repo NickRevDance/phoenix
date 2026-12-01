@@ -72,7 +72,7 @@ final as (
 
     select
           xxhash64(a.audience_type, a.audience_id)                              as audience_key
-        , 'klaviyo'                                                             as source_system
+        , 'Klaviyo'                                                             as source_system
         , a.audience_type
         , a.audience_id
         , a.audience_name
@@ -90,6 +90,26 @@ final as (
         on tg.audience_type = a.audience_type
         and tg.audience_id = a.audience_id
 
+),
+
+unknown_member as (
+
+    select
+          cast({{ unknown_member_key() }} as bigint) as audience_key
+        , 'Klaviyo' as source_system
+        , cast(null as string) as audience_type
+        , 'UNKNOWN' as audience_id
+        , 'Unknown' as audience_name
+        , cast(null as string) as segment_definition
+        , cast(null as array<string>) as tag_names
+        , cast(null as bigint) as current_member_count
+        , cast(null as timestamp) as audience_created_datetime_utc
+        , cast(null as timestamp) as audience_updated_datetime_utc
+        , current_timestamp() as etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+
 )
 
 select * from final
+union all
+select * from unknown_member

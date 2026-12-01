@@ -17,6 +17,7 @@ with d365_contractual_pricing as (
         , 'Company' as funding_source_default  -- NEEDS CONFIRMATION: assumes trade agreements are company-funded customer pricing, not a vendor rebate -- override via promotion_enrichment if Finance says otherwise
         , cast(null as bigint) as vendor_key
         , cast(null as string) as promotion_group_code  -- Open Decision D4: pending Marketing-maintained rollup
+        , cast(null as string) as bc_promotion_id
         , cast(null as string) as bc_coupon_id
         , cast(null as string) as generic_coupon_code
         , 'silver_d365_price_disc_table_sales' as record_source
@@ -45,6 +46,7 @@ manual_seed as (
         , m.funding_source_default
         , cast(m.vendor_key as bigint) as vendor_key
         , m.promotion_group_code
+        , cast(null as string) as bc_promotion_id
         , cast(null as string) as bc_coupon_id
         , cast(null as string) as generic_coupon_code
         , 'promotion_manual' as record_source
@@ -85,11 +87,65 @@ bigcommerce_coupon as (
         , 'Company' as funding_source_default
         , cast(null as bigint) as vendor_key
         , cast(null as string) as promotion_group_code  -- Open Decision D4
+        , cast(null as string) as bc_promotion_id
         , cast(c.id as string) as bc_coupon_id
         , c.code as generic_coupon_code
         , 'silver_bigcommerce_coupon' as record_source
 
     from {{ ref('silver_bigcommerce_coupon') }} c
+
+),
+
+bigcommerce_promotion_observed as (
+
+    -- Promotion-engine discounts carry a numeric id and no coupon code. The promotion master is not in the
+    -- Fivetran connector, so a promotion is known only from the order discounts that used it.
+    select
+          d.store_code
+        , d.id
+        , d.target
+        , d.name
+        , o.date_created
+    from {{ ref('silver_bigcommerce_order_product_discount') }} d
+    inner join {{ ref('silver_bigcommerce_order_product') }} op
+        on op.store_code = d.store_code
+       and op.id = d.order_product_id
+    inner join {{ ref('silver_bigcommerce_orders') }} o
+        on o.store_code = op.store_code
+       and o.id = op.order_id
+    where d.id rlike '^[0-9]+$'
+      and d.code is null
+
+),
+
+bigcommerce_promotion as (
+
+    -- One row per promotion id per storefront. Ids are reused and renamed over time, so the latest observed
+    -- name stands (a rename versions the row). Coupon and promotion ids overlap, hence the prefixed source id.
+    select
+          'BigCommerce' as source_system
+        , p.store_code as source_storefront_code
+        , concat('promotion-', p.id) as source_promotion_id
+        , cast(null as string) as promotion_code  -- automatic promotion, no code
+        , max_by(p.name, p.date_created) as promotion_name
+        , cast(null as string) as promotion_description
+        , 'MARKETING_PROMOTION' as promotion_class
+        , cast(null as string) as promotion_mechanism  -- terms live on the BigCommerce promotion, which is not landed
+        , case max_by(p.target, p.date_created) when 'order' then 'HEADER_DISCOUNT' else 'LINE_DISCOUNT' end as discount_type_default
+        , cast(null as decimal(38,6)) as discount_value
+        , cast(null as string) as discount_value_unit
+        , cast(min(p.date_created) as date) as promotion_start_date  -- first order that used it; no start date is landed
+        , cast(null as date) as promotion_end_date
+        , 'Company' as funding_source_default
+        , cast(null as bigint) as vendor_key
+        , cast(null as string) as promotion_group_code  -- Open Decision D4
+        , p.id as bc_promotion_id
+        , cast(null as string) as bc_coupon_id
+        , cast(null as string) as generic_coupon_code
+        , 'silver_bigcommerce_order_product_discount' as record_source
+
+    from bigcommerce_promotion_observed p
+    group by p.store_code, p.id
 
 ),
 
@@ -100,6 +156,8 @@ unioned as (
     select * from manual_seed
     union all
     select * from bigcommerce_coupon
+    union all
+    select * from bigcommerce_promotion
 
 ),
 
@@ -122,6 +180,7 @@ enriched as (
         , coalesce(e.funding_source_default_override, u.funding_source_default) as funding_source_default
         , coalesce(cast(e.vendor_key_override as bigint), u.vendor_key) as vendor_key
         , coalesce(e.promotion_group_code_override, u.promotion_group_code) as promotion_group_code
+        , u.bc_promotion_id
         , u.bc_coupon_id
         , u.generic_coupon_code
         , u.record_source

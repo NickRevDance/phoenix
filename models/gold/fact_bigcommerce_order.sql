@@ -57,6 +57,20 @@ dim_date as (
 
 ),
 
+d365_order as (
+
+    -- D365 sales order the web order posted as (SalesTable.REVINTEGRATIONID). A few web orders post as
+    -- more than one D365 order; the first SALESID stands.
+    select
+          st.bigcommerce_store_code
+        , st.bigcommerce_order_id
+        , min(st.SALESID) as d365_sales_order_id
+    from {{ ref('silver_d365_sales_table') }} st
+    where st.bigcommerce_order_id is not null
+    group by st.bigcommerce_store_code, st.bigcommerce_order_id
+
+),
+
 -- Spot rate to USD at the order date, ranges built the same way as fact_orders_returns (EDW-169).
 fx_rate as (
 
@@ -100,6 +114,9 @@ joined as (
         , l.line_count
         , sc.sales_channel_key
         , dd.date_key
+        , sd.date_key                                                                                       as shipped_date_key
+        , d3.d365_sales_order_id
+        , case when o.customer_id <> 0 and c.id is not null then xxhash64(concat(cast(o.customer_id as string), o.store_code), 'BigCommerce') end as dim_customer_key
         , o.subtotal_ex_tax - o.discount_amount - o.coupon_discount                                         as net_merchandise_amount
     from orders o
     left join customer c
@@ -118,6 +135,11 @@ joined as (
         on sc.storefront_code = o.store_code
     left join dim_date dd
         on dd.date_key = cast(date_format(o.order_date, 'yyyyMMdd') as int)
+    left join dim_date sd
+        on sd.date_key = cast(date_format(o.date_shipped, 'yyyyMMdd') as int)
+    left join d365_order d3
+        on d3.bigcommerce_store_code = o.store_code
+        and d3.bigcommerce_order_id = o.id
 
 ),
 
@@ -149,8 +171,12 @@ final as (
         , s.id                                                                  as bigcommerce_order_id
         , coalesce(s.resolved_customer_key, {{ unknown_member_key() }})         as bigcommerce_customer_key
         , s.customer_id                                                         as bigcommerce_customer_id
+        , coalesce(s.dim_customer_key, {{ unknown_member_key() }})              as customer_key
         , coalesce(s.sales_channel_key, {{ unknown_member_key() }})             as sales_channel_key
         , coalesce(s.date_key, {{ unknown_member_key() }})                      as order_date_key
+        , coalesce(s.shipped_date_key, {{ unknown_member_key() }})              as shipped_date_key
+        , 'BigCommerce'                                                         as source_system
+        , s.d365_sales_order_id
         , s.order_date
         , s.date_created                                                        as order_created_datetime_utc
         , s.date_modified                                                       as order_modified_datetime_utc
