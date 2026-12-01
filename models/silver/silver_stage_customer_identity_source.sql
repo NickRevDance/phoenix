@@ -23,7 +23,7 @@ bc_customer as (
     select
           'BigCommerce'                            as source_system
         , 'Customer'                               as source_identity_type
-        , bc.uniquekey                             as source_identity_id  -- customer_id + store; customer_id alone repeats across the US and CA stores
+        , coalesce(bc.uniquekey, concat(cast(bc.customer_id as string), bc.store)) as source_identity_id  -- customer_id + store; customer_id alone repeats across the US and CA stores. uniquekey lands blank on brand-new customers until the next sync fills it
         , bc.store                                 as source_storefront_code
         , nullif(lower(trim(bc.email)), '')        as email_clean
         , cast(bc.customer_group_id as string)     as source_status
