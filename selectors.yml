@@ -1,32 +1,8 @@
 selectors:
   - name: gold_ai_refresh
     description: >
-      Marketing-source lineage that feeds models/gold/ai (Salesforce, BigCommerce, Klaviyo)
-      plus the gold_ai views. Shared D365 dims, snapshots and seeds are left to Prod Daily.
+      The gold_ai views only. The job runs after Prod Daily succeeds, and Prod Daily builds every
+      model outside models/gold/ai, so upstream models are already current.
     definition:
-      intersection:
-        - union:
-            - method: source
-              value: SFDC
-              children: true
-            - method: source
-              value: SFDC_history
-              children: true
-            - method: source
-              value: bigcommerce_us
-              children: true
-            - method: source
-              value: bigcommerce_ca
-              children: true
-            - method: source
-              value: bigcommerce_tt
-              children: true
-            - method: source
-              value: bigcommerce_2d4
-              children: true
-            - method: source
-              value: klaviyo
-              children: true
-        - method: path
-          value: models/gold/ai
-          parents: true
+      method: path
+      value: models/gold/ai
