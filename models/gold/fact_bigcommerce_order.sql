@@ -57,6 +57,14 @@ dim_date as (
 
 ),
 
+customer_dim as (
+
+    -- A web customer new since the last dim_customer build has no row yet; those orders go to the unknown member.
+    select distinct dc.customer_key
+    from {{ ref('dim_customer') }} dc
+
+),
+
 d365_order as (
 
     -- D365 sales order the web order posted as (SalesTable.REVINTEGRATIONID). A few web orders post as
@@ -116,12 +124,14 @@ joined as (
         , dd.date_key
         , sd.date_key                                                                                       as shipped_date_key
         , d3.d365_sales_order_id
-        , case when o.customer_id <> 0 and c.id is not null then xxhash64(concat(cast(o.customer_id as string), o.store_code), 'BigCommerce') end as dim_customer_key
+        , case when o.customer_id <> 0 and c.id is not null then cd.customer_key end                       as dim_customer_key
         , o.subtotal_ex_tax - o.discount_amount - o.coupon_discount                                         as net_merchandise_amount
     from orders o
     left join customer c
         on c.store_code = o.store_code
         and c.id = o.customer_id
+    left join customer_dim cd
+        on cd.customer_key = xxhash64(concat(cast(o.customer_id as string), o.store_code), 'BigCommerce')
     left join fx_rate fx
         on fx.from_currency_code = o.currency_code
         and o.order_date between fx.rate_start_date and fx.rate_end_date

@@ -28,15 +28,13 @@ models:
                 to: ref('dim_bigcommerce_customer')
                 field: bigcommerce_customer_key
       - name: customer_key
-        description: dim_customer key of the storefront customer (xxhash64(customer id + store_code, 'BigCommerce'), the dim_customer BigCommerce row); -1 for guest orders and customers not in the customer table.
+        description: dim_customer key of the storefront customer (xxhash64(customer id + store_code, 'BigCommerce'), the dim_customer BigCommerce row); -1 for guest orders, customers not in the customer table, and customers created since the last dim_customer build (they pick up their key on the next Prod Daily).
         data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_customer')
                 field: customer_key
-              config:
-                severity: warn
       - name: shipped_date_key
         description: dim_date key of order_shipped_datetime_utc (UTC date); -1 when the order has not shipped.
         data_tests: [not_null]
