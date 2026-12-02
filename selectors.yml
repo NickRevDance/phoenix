@@ -1,8 +1,66 @@
 selectors:
   - name: gold_ai_refresh
     description: >
-      The gold_ai views only. The job runs after Prod Daily succeeds, and Prod Daily builds every
-      model outside models/gold/ai, so upstream models are already current.
+      Salesforce, BigCommerce and Klaviyo lineage that feeds models/gold/ai, plus every gold_ai view.
+      Snapshots and the snapshot-backed customer and promotion chains (dim_customer, customer segment,
+      identity bridge, dim_promotion) are left to Prod Daily. Models that only read D365 dimensions still refresh here.
     definition:
-      method: path
-      value: models/gold/ai
+      union:
+        - intersection:
+            - union:
+                - method: source
+                  value: SFDC
+                  children: true
+                - method: source
+                  value: SFDC_history
+                  children: true
+                - method: source
+                  value: bigcommerce_us
+                  children: true
+                - method: source
+                  value: bigcommerce_ca
+                  children: true
+                - method: source
+                  value: bigcommerce_tt
+                  children: true
+                - method: source
+                  value: bigcommerce_2d4
+                  children: true
+                - method: source
+                  value: klaviyo
+                  children: true
+            - method: path
+              value: models/gold/ai
+              parents: true
+            - exclude:
+                - method: resource_type
+                  value: snapshot
+                # Snapshot-backed customer and promotion chains, built by Prod Daily only
+                - method: fqn
+                  value: silver_stage_customer_identity_source
+                - method: fqn
+                  value: silver_stage_bridge_customer_identity
+                - method: fqn
+                  value: bridge_customer_identity
+                - method: fqn
+                  value: silver_stage_dim_customer
+                - method: fqn
+                  value: dim_customer
+                - method: fqn
+                  value: v_dim_customer_current
+                - method: fqn
+                  value: silver_stage_customer_segment_profile
+                - method: fqn
+                  value: silver_stage_dim_customer_segment
+                - method: fqn
+                  value: dim_customer_segment
+                - method: fqn
+                  value: v_dim_customer_segment_current
+                - method: fqn
+                  value: silver_stage_dim_promotion
+                - method: fqn
+                  value: dim_promotion
+                - method: fqn
+                  value: v_dim_promotion_current
+        - method: path
+          value: models/gold/ai
