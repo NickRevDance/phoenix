@@ -74,18 +74,20 @@ inventory_dim AS (
 
 goods_in_transit AS (
 
-    -- One row per PO line (INVENTTRANSIDREF unique); STATUS 1 in transit, 2 received.
+    -- One row per PO line. A split shipment puts several in-transit orders on one line (INVENTTRANSIDREF),
+    -- so quantities are summed; STATUS stays 1 until every shipment is received (2).
     SELECT
 
           g.INVENTTRANSIDREF
-        , g.GITID
-        , g.STATUS
-        , g.QTY
-        , g.REMAINQTY
-        , case when cast(g.GITDATE as date) > date'1901-01-01' then cast(g.GITDATE as date) end           AS GITDATE
-        , case when cast(g.EXPECTEDDATE as date) > date'1901-01-01' then cast(g.EXPECTEDDATE as date) end AS EXPECTEDDATE
+        , min(g.GITID)                                                                                         AS GITID     -- first in-transit order
+        , min(g.STATUS)                                                                                        AS STATUS
+        , sum(cast(g.QTY as decimal(18,4)))                                                                    AS QTY
+        , sum(cast(g.REMAINQTY as decimal(18,4)))                                                              AS REMAINQTY
+        , min(case when cast(g.GITDATE as date) > date'1901-01-01' then cast(g.GITDATE as date) end)           AS GITDATE      -- first shipped
+        , max(case when cast(g.EXPECTEDDATE as date) > date'1901-01-01' then cast(g.EXPECTEDDATE as date) end) AS EXPECTEDDATE -- last expected arrival
 
     FROM {{ ref('silver_d365_itm_goods_in_transit_order') }} g
+    GROUP BY g.INVENTTRANSIDREF
 
 ),
 
