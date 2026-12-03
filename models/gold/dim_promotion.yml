@@ -3,12 +3,16 @@ version: 2
 models:
   - name: dim_promotion
     description: >
-      DIM_PROMOTION -- conformed promotion master (SCD Type 2), shared_gold.
+      DIM_PROMOTION -- conformed promotion master (SCD Type 2), built in prod_gold.
       One governed row per source promotion per storefront per SCD2 version:
       D365 trade agreements (promotion_class = CONTRACTUAL_PRICING) and
-      manual seed rows (including the three Decision F4a group-rate rows, F4A-1 to F4A-3), and BigCommerce
-      coupons (source_system BigCommerce, one row per coupon per storefront, promotion_class MARKETING_PROMOTION).
-      BigCommerce promotion-engine definitions are not in the Fivetran connector, so they have no rows yet. Precedes FACT_DISCOUNT_APPLICATION by design --
+      manual seed rows (including the three Decision F4a group-rate rows, F4A-1 to F4A-3), BigCommerce
+      coupons (source_system BigCommerce, one row per coupon per storefront, promotion_class MARKETING_PROMOTION),
+      and BigCommerce promotion-engine promotions built from the discount ids observed on orders
+      (source_promotion_id 'promotion-' plus the id; the promotion definitions are not in the Fivetran connector,
+      so they carry no terms, end date or eligibility). promotion_key is stable across a promotion's
+      SCD2 versions (Decision D7, Dec 2, 2026), so it repeats on the version rows and is unique on
+      v_dim_promotion_current. Precedes FACT_DISCOUNT_APPLICATION by design --
       promotion_key there is Phase 1 NOT NULL, so this dimension and its
       default members (0 = NO_PROMOTION, -1 = UNKNOWN) must exist first.
       Coupon codes are NOT dimension rows -- the degenerate coupon_code
@@ -39,8 +43,9 @@ models:
             severity: warn
     columns:
       - name: promotion_key
+        description: Surrogate key, stable across the promotion's SCD2 versions (Decision D7). Repeats on version rows; unique on v_dim_promotion_current, where is_valid_key holds it. Reserved members 0 = NO_PROMOTION, -1 = UNKNOWN.
         tests:
-          - is_valid_key
+          - not_null
       - name: source_promotion_id
         tests:
           - not_null

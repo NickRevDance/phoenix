@@ -3,11 +3,21 @@
     unique_key = 'discount_line_key',
     incremental_strategy = 'merge',
     on_schema_change = 'sync_all_columns',
-    merge_update_columns = ['product_key', 'etl_update_datetime']
+    merge_update_columns = ['product_key', 'etl_update_datetime'],
+    full_refresh = var('restate_fact_discount_application', false)
 ) }}
 
 -- EDW-132: insert-only by construction (spec 4.11). On a matched row the merge updates only the
 -- self-heal product_key and etl_update_datetime; every business column and etl_insert_datetime hold.
+--
+-- Decision F4b (Dec 2, 2026; FACT_DISCOUNT_APPLICATION Decision Record v1.0 - Decision F4b):
+--   Rule 1  the D365 agreement and F4a matches read the line discount group on the sales order
+--           (SalesTable.LINEDISC), not the customer's group today
+--   Rule 2  a credit linked to its original sale line is classified as that sale line is, BigCommerce split included
+--   Rule 3  on the nightly merge a line already in the table is re-emitted as written (only product_key refreshes),
+--           so it keeps the row shape it was first written with
+--   Rule 4  --full-refresh does not rebuild this model. A planned restatement runs with
+--           --vars '{restate_fact_discount_application: true}' and is recorded in the spec
 
 with parent as (
 
@@ -47,25 +57,45 @@ with parent as (
 
 ),
 
+{% if is_incremental() %}
+existing as (
+
+    -- F4b Rule 3: lines in this run that are already in the table. They are re-emitted as written, not reclassified.
+    select t.*
+    from {{ this }} t
+    where t.sales_invoice_key in (select p.sales_invoice_key from parent p)
+
+),
+{% endif %}
+
+new_line as (
+
+    -- lines classified in this run: every line on a restatement, only lines not yet in the table on the nightly merge
+    select p.*
+    from parent p
+    {% if is_incremental() %}
+    where p.sales_invoice_key not in (select e.sales_invoice_key from existing e)
+    {% endif %}
+
+),
+
 line_context as (
 
-    -- customer and item discount groups drive D365 trade agreement lookup
+    -- F4b Rule 1: the sales order's line discount group (as D365 stamped it when the order was created) and the
+    -- item's sales discount group drive the D365 agreement and F4a matches. No fallback to the customer's group today.
     select
 
           p.sales_invoice_key
-        , cu.LINEDISC          as customer_disc_group
+        , st.LINEDISC          as order_disc_group
         , ig.item_disc_group
 
-    from parent p
+    from new_line p
 
     left join {{ ref('silver_d365_cust_invoice_trans') }} tr
         on p.d365_invoice_rec_id = tr.RECID
 
-    left join {{ ref('silver_d365_cust_invoice_jour') }} j
-        on tr.PARENTRECID = j.REC
-
-    left join {{ ref('silver_d365_customer_table') }} cu
-        on j.INVOICEACCOUNT = cu.ACCOUNTNUM
+    left join {{ ref('silver_d365_sales_table') }} st
+        on p.order_id = st.SALESID  -- silver keeps a deleted order's header (is_deleted, EDW-177); deliberately not filtered
 
     left join {{ ref('silver_d365_item_sales_disc_group') }} ig
         on tr.ITEMID = ig.ITEMID
@@ -93,7 +123,7 @@ agreement as (
 
 matched as (
 
-    -- an invoice line resolves to an agreement when customer group + item group match, the agreement is
+    -- an invoice line resolves to an agreement when the order's group + item group match, the agreement is
     -- in force at invoice date, and the agreement percent ties to the realized discount percent (+/- 0.5 pt).
     -- Ties between duplicate agreement rows go to the lowest RECID.
     select
@@ -106,13 +136,13 @@ matched as (
         , cast(a.RECID as string) as promotion_source_id
         , row_number() over (partition by p.sales_invoice_key order by a.RECID) as rn
 
-    from parent p
+    from new_line p
 
     inner join line_context lc
         on p.sales_invoice_key = lc.sales_invoice_key
 
     inner join agreement a
-        on lc.customer_disc_group = a.ACCOUNTRELATION
+        on lc.order_disc_group = a.ACCOUNTRELATION
         and lc.item_disc_group = a.ITEMRELATION
         and (a.from_date is null or a.from_date <= p.invoice_date)
         and (a.to_date is null or a.to_date >= p.invoice_date)
@@ -125,7 +155,7 @@ matched as (
 group_rate as (
 
     -- Decision F4a: standing group rates with no D365 agreement row. Same tie rule (+/- 0.5 pt), orders before the seed's date bound.
-    -- A D365 agreement match keeps priority, so only lines left unmatched are considered here.
+    -- A D365 agreement match keeps priority, so only lines left unmatched are considered here. F4b: the order's group.
     select
 
           p.sales_invoice_key
@@ -134,13 +164,13 @@ group_rate as (
         , r.customer_disc_group
         , row_number() over (partition by p.sales_invoice_key order by r.rate_row_id) as rn
 
-    from parent p
+    from new_line p
 
     inner join line_context lc
         on p.sales_invoice_key = lc.sales_invoice_key
 
     inner join {{ ref('discount_group_rate') }} r
-        on lc.customer_disc_group = r.customer_disc_group
+        on lc.order_disc_group = r.customer_disc_group
         and lc.item_disc_group = r.item_disc_group
 
     left join matched m
@@ -246,7 +276,7 @@ bc_candidate as (
         , c.bc_discount_amount
         , sum(c.bc_discount_amount) over (partition by p.sales_invoice_key) as bc_pool_amount
 
-    from parent p
+    from new_line p
 
     inner join bc_order o
         on p.order_id = o.SALESID
@@ -330,7 +360,7 @@ components as (
         , cast(null as string) as bc_coupon_id
         , 'fact_sales_invoice + silver_d365_price_disc_table_sales' as record_source_table
 
-    from parent p
+    from new_line p
 
     left join matched m
         on p.sales_invoice_key = m.sales_invoice_key
@@ -412,9 +442,193 @@ components as (
         , cast(null as string) as bc_coupon_id
         , 'fact_sales_invoice' as record_source_table
 
-    from parent p
+    from new_line p
 
     where coalesce(p.header_discount_allocated, 0) <> 0
+
+),
+
+credit_link as (
+
+    -- F4b Rule 2: a credit's original sale line, through the return line's INVENTTRANSIDRETURN, and the first
+    -- invoice line of that sale line that carries a line discount
+    select
+
+          c.sales_invoice_key as credit_key
+        , s.sales_invoice_key as sale_key
+
+    from new_line c
+
+    inner join {{ ref('silver_d365_cust_invoice_trans') }} ctr
+        on c.d365_invoice_rec_id = ctr.RECID
+
+    inner join {{ ref('silver_d365_sales_line') }} rl
+        on ctr.INVENTTRANSID = rl.INVENTTRANSID
+
+    inner join (
+
+        select
+              tr.INVENTTRANSID
+            , i.sales_invoice_key
+            , row_number() over (partition by tr.INVENTTRANSID order by i.invoice_date, i.d365_invoice_rec_id) as rn
+        from {{ ref('fact_sales_invoice') }} i
+        inner join {{ ref('silver_d365_cust_invoice_trans') }} tr
+            on i.d365_invoice_rec_id = tr.RECID
+        where i.line_discount_amount > 0
+
+    ) s
+        on nullif(rl.INVENTTRANSIDRETURN, '') = s.INVENTTRANSID
+        and s.rn = 1
+
+    where c.line_discount_amount < 0
+
+),
+
+sale_source as (
+
+    -- the linked sale's line discount rows: as written in the table on the nightly merge (Rule 3 holds its shape),
+    -- otherwise as classified in this run. A credit whose sale is in neither is classified on its own return order.
+    {% if is_incremental() %}
+    select
+
+          t.sales_invoice_key as sale_key
+        , t.discount_sequence
+        , t.discount_source_field
+        , t.discount_type
+        , t.promotion_key
+        , t.source_system
+        , t.coupon_code
+        , t.discount_reason
+        , t.bc_promotion_id
+        , t.bc_coupon_id
+        , try_cast(t.d365_discount_id as bigint) as agreement_recid
+        , t.d365_price_group as agreement_disc_group
+        , t.discount_amount
+
+    from {{ this }} t
+
+    where t.sales_invoice_key in (select l.sale_key from credit_link l)
+      and t.discount_source_field <> 'ENDDISC'
+
+    union all
+    {% endif %}
+
+    select
+
+          c.sales_invoice_key as sale_key
+        , c.discount_sequence
+        , c.discount_source_field
+        , c.discount_type
+        , c.promotion_key
+        , c.source_system
+        , c.coupon_code
+        , c.discount_reason
+        , c.bc_promotion_id
+        , c.bc_coupon_id
+        , c.agreement_recid
+        , c.agreement_disc_group
+        , c.discount_amount
+
+    from components c
+
+    where c.sales_invoice_key in (select l.sale_key from credit_link l)
+      and c.discount_source_field <> 'ENDDISC'
+
+),
+
+credit_share as (
+
+    select
+
+          l.credit_key
+        , s.*
+        , sum(s.discount_amount) over (partition by l.credit_key) as sale_total
+
+    from credit_link l
+
+    inner join sale_source s
+        on s.sale_key = l.sale_key
+
+),
+
+credit_alloc as (
+
+    -- the credit's own line discount, split in the sale's proportions; the largest component takes the rounding (credit_split)
+    select
+
+          cs.credit_key as sales_invoice_key
+        , cs.discount_sequence
+        , cs.discount_source_field
+        , cs.discount_type
+        , cs.promotion_key
+        , cs.source_system
+        , cs.coupon_code
+        , cs.discount_reason
+        , cs.bc_promotion_id
+        , cs.bc_coupon_id
+        , cs.agreement_recid
+        , cs.agreement_disc_group
+        , p.line_discount_amount
+        , {{ amount('p.line_discount_amount * cs.discount_amount / cs.sale_total') }} as alloc_amount
+        , row_number() over (partition by cs.credit_key order by abs(cs.discount_amount) desc, cs.discount_source_field) as size_rank
+
+    from credit_share cs
+
+    inner join new_line p
+        on p.sales_invoice_key = cs.credit_key
+
+    where cs.sale_total <> 0
+
+),
+
+credit_split as (
+
+    select
+
+          a.*
+        , case when a.size_rank = 1
+               then a.alloc_amount + (a.line_discount_amount - sum(a.alloc_amount) over (partition by a.sales_invoice_key))
+               else a.alloc_amount
+          end as discount_amount
+
+    from credit_alloc a
+
+),
+
+components_final as (
+
+    -- a linked credit's line discount rows come from its sale (credit_split); its header discount row, if any, stays its own
+    select c.*
+
+    from components c
+
+    left join (select distinct s.sales_invoice_key from credit_split s) x
+        on c.sales_invoice_key = x.sales_invoice_key
+
+    where x.sales_invoice_key is null
+       or c.discount_source_field = 'ENDDISC'
+
+    union all
+
+    select
+
+          s.sales_invoice_key
+        , s.discount_sequence
+        , s.discount_source_field
+        , s.discount_type
+        , s.discount_amount
+        , cast(null as decimal(38,6)) as base_amount_before_discount  -- set in based from the stack order
+        , s.agreement_recid
+        , s.agreement_disc_group
+        , s.promotion_key
+        , s.source_system
+        , s.coupon_code
+        , s.discount_reason
+        , s.bc_promotion_id
+        , s.bc_coupon_id
+        , 'fact_sales_invoice + original sale line (F4b Rule 2)' as record_source_table
+
+    from credit_split s
 
 ),
 
@@ -430,9 +644,9 @@ based as (
             , p.gross_sales_amount - coalesce(sum(c.discount_amount) over (partition by c.sales_invoice_key order by c.discount_sequence rows between unbounded preceding and 1 preceding), 0)
           ) as base_amount_before_discount
 
-    from components c
+    from components_final c
 
-    inner join parent p
+    inner join new_line p
         on c.sales_invoice_key = p.sales_invoice_key
 
 ),
@@ -506,14 +720,73 @@ final as (
         , p.etl_source_modified_datetime
         , sha2(concat_ws('||', cast(p.d365_invoice_rec_id as string), c.discount_source_field, c.discount_type, cast(c.discount_amount as string), cast(c.promotion_key as string)), 256) as row_hash
 
-    from components c
+    from components_final c
 
-    inner join parent p
+    inner join new_line p
         on c.sales_invoice_key = p.sales_invoice_key
 
     inner join based b
         on c.sales_invoice_key = b.sales_invoice_key
         and c.discount_source_field = b.discount_source_field
+
+    {% if is_incremental() %}
+    union all
+
+    -- F4b Rule 3: a line already in the table is re-emitted as written. The merge refreshes only product_key
+    -- (the Unknown Product self-heal) and etl_update_datetime; it never inserts a new key for an existing line.
+    select
+
+          e.discount_line_key
+        , e.invoice_id
+        , e.invoice_line_number
+        , e.discount_sequence
+        , e.discount_source_field
+        , e.source_system
+        , e.d365_invoice_rec_id
+        , e.order_id
+        , e.order_line_number
+        , e.sales_invoice_key
+        , e.orders_returns_key
+        , e.order_line_key
+        , e.invoice_date_key
+        , e.application_date_key
+        , p.product_key
+        , e.customer_key
+        , e.sales_channel_key
+        , e.promotion_key
+        , e.customer_segment_key
+        , e.discount_type
+        , e.discount_subtype
+        , e.discount_reason
+        , e.is_stacked_flag
+        , e.stack_position
+        , e.discount_amount
+        , e.discount_pct
+        , e.discount_per_unit
+        , e.quantity
+        , e.base_amount_before_discount
+        , e.funding_source
+        , e.vendor_funded_amount
+        , e.revolution_funded_amount
+        , e.coupon_code
+        , e.discount_currency_code
+        , e.fx_rate_to_usd
+        , e.discount_amount_usd
+        , e.d365_discount_id
+        , e.d365_price_group
+        , e.bc_promotion_id
+        , e.bc_coupon_id
+        , e.record_source_table
+        , e.etl_insert_datetime
+        , current_timestamp() as etl_update_datetime
+        , e.etl_source_modified_datetime
+        , e.row_hash
+
+    from existing e
+
+    inner join parent p
+        on e.sales_invoice_key = p.sales_invoice_key
+    {% endif %}
 
 )
 
