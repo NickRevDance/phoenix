@@ -322,6 +322,15 @@ sources:
       - name: dq_test_run_log
         description: One row per test per dbt invocation (pass/warn/fail/error).
 
+  - name: gold_ai_internal
+    description: >
+      gold_ai refresh history, written by the gold_ai update job
+      (macros/record_gold_ai_refresh.sql), not a dbt-built model.
+    schema: "{{ target.schema }}_gold_ai"
+    tables:
+      - name: refresh_log
+        description: One row per gold_ai update run, with the Salesforce data timestamp it saw.
+
   # EDW-191: Salesforce production, landed by sfdc_prod_ingest_phoenix_raw. Account and Case are SCD type 2.
   - name: SFDC
     database: phoenix_raw
