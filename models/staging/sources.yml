@@ -521,3 +521,15 @@ sources:
       - name: segment_tag
       - name: tag_group
       - name: tags
+
+  # GA4 BigQuery export, landed by the Databricks GA4 Raw Data pipeline (one schema per GA4 property). History starts 2026-12-01.
+  - name: ga4_us
+    database: phoenix_raw
+    schema: ga4_us
+    tables:
+      - name: events
+  - name: ga4_ca
+    database: phoenix_raw
+    schema: ga4_ca
+    tables:
+      - name: events

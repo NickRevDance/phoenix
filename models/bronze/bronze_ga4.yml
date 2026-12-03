@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: bronze_ga4_us_events
+    description: "Passthrough of phoenix_raw.ga4_us.events (GA4 BigQuery export, revolutiondance.com property, stream 3801684554)."
+  - name: bronze_ga4_ca_events
+    description: "Passthrough of phoenix_raw.ga4_ca.events (GA4 BigQuery export, Revolution Canada property, stream 3600641407)."
