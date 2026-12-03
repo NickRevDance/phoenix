@@ -1,12 +1,12 @@
 {% macro klaviyo_message_counts(f) %}
 {#-
     Klaviyo message performance counts over fact_klaviyo_event rows (alias f), for use in a GROUP BY.
-    Matches Klaviyo's definitions: recipients = Received events; delivered = recipients less bounces;
-    opens/clicks/conversions are unique profiles. Human opens/clicks drop Apple MPP machine opens and bot clicks.
+    Matches Klaviyo's definitions: recipients = Received + Bounced events; bounces are events, not profiles;
+    delivered = recipients less bounces (= Received); opens/clicks/conversions are unique profiles. Human opens/clicks drop Apple MPP machine opens and bot clicks.
 -#}
-          count_if({{ f }}.message_event_type = 'received')                                                          as recipients
-        , count(distinct case when {{ f }}.message_event_type = 'bounced' then {{ f }}.profile_id end)               as bounces
-        , count(distinct case when {{ f }}.message_event_type = 'bounced' and {{ f }}.bounce_type = 'Hard' then {{ f }}.profile_id end) as hard_bounces
+          count_if({{ f }}.message_event_type in ('received', 'bounced'))                                           as recipients
+        , count_if({{ f }}.message_event_type = 'bounced')                                                            as bounces
+        , count_if({{ f }}.message_event_type = 'bounced' and {{ f }}.bounce_type = 'Hard')                           as hard_bounces
         , count_if({{ f }}.message_event_type = 'failed')                                                            as failed
         , count_if({{ f }}.message_event_type = 'skipped')                                                           as skipped
         , count(distinct case when {{ f }}.message_event_type = 'opened' then {{ f }}.profile_id end)                as opens_unique
