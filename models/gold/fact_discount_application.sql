@@ -236,7 +236,7 @@ bc_component as (
 
     from {{ ref('silver_bigcommerce_order_product_discount') }} d
 
-    inner join {{ ref('fact_bigcommerce_order_line') }} l
+    inner join {{ ref('fact_web_order_line') }} l
         on d.store_code = l.store_code
         and d.order_product_id = l.bigcommerce_order_line_id
 
