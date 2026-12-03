@@ -742,13 +742,13 @@ models:
         description: "Latest event date."
       - name: recipients
         data_type: bigint
-        description: "Received events (Klaviyo recipients)."
+        description: "Received + Bounced events (Klaviyo recipients)."
       - name: bounces
         data_type: bigint
-        description: "Bounced events."
+        description: "Bounced events (each retry counts)."
       - name: hard_bounces
         data_type: bigint
-        description: "Hard bounces."
+        description: "Hard bounce events."
       - name: failed
         data_type: bigint
         description: "Failed sends (Dropped Email / failed SMS)."
@@ -790,7 +790,7 @@ models:
         description: "Sum of conversion-metric value attributed to the campaign."
       - name: delivered
         data_type: bigint
-        description: "recipients - bounces."
+        description: "recipients - bounces, i.e. Received events."
       - name: delivery_rate
         data_type: decimal(18,6)
         description: "delivered / recipients."
@@ -874,13 +874,13 @@ models:
         description: "Event date (account local time)."
       - name: recipients
         data_type: bigint
-        description: "Received events (Klaviyo recipients)."
+        description: "Received + Bounced events (Klaviyo recipients)."
       - name: bounces
         data_type: bigint
-        description: "Bounced events."
+        description: "Bounced events (each retry counts)."
       - name: hard_bounces
         data_type: bigint
-        description: "Hard bounces."
+        description: "Hard bounce events."
       - name: failed
         data_type: bigint
         description: "Failed sends (Dropped Email / failed SMS)."

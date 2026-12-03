@@ -160,7 +160,7 @@ models:
       - name: klaviyo_campaign_key
         data_tests: [not_null, unique]
       - name: delivered
-        description: recipients - bounces.
+        description: recipients - bounces, i.e. Received events.
       - name: open_rate
         description: opens_unique / delivered. Inflated by Apple MPP; use human_open_rate or click_rate as the KPI.
       - name: conversion_value
