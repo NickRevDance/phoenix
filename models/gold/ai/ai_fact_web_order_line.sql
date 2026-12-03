@@ -48,4 +48,4 @@ select
     , g.record_source_table
     , g.etl_insert_datetime
     , g.etl_update_datetime
-from {{ ref('fact_bigcommerce_order_line') }} as g
+from {{ ref('fact_web_order_line') }} as g

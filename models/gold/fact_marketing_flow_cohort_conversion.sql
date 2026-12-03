@@ -35,7 +35,7 @@ bc_order as (
           o.customer_email
         , o.order_date
         , o.net_merchandise_amount_usd
-    from {{ ref('fact_bigcommerce_order') }} o
+    from {{ ref('fact_web_order') }} o
     where o.is_sale_order
       and o.customer_email is not null
 

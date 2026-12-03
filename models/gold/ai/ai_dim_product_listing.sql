@@ -38,4 +38,4 @@ select
     , g.record_source_table
     , g.etl_insert_datetime
     , g.etl_update_datetime
-from {{ ref('dim_bigcommerce_product_variant') }} as g
+from {{ ref('dim_product_listing') }} as g

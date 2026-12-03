@@ -21,4 +21,4 @@ select
     , g.record_source_table
     , g.etl_insert_datetime
     , g.etl_update_datetime
-from {{ ref('dim_bigcommerce_customer') }} as g
+from {{ ref('fact_web_customer_activity') }} as g
