@@ -50,6 +50,7 @@ select
     , g.page_url
     , g.form_id
     , g.list_id
+    , g.audience_ids
     , g.source_synced_datetime
     , g.record_source_table
     , g.etl_insert_datetime

@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: silver_stage_dim_marketing_flow
+    description: >
+      Snapshot source for DIM_MARKETING_FLOW: one row per Klaviyo flow. marketing_flow_key is xxhash64 of the
+      flow id; marketing_flow_change_hash covers the Type 2 attributes (flow_name, flow_status, is_archived,
+      trigger_type).
+    columns:
+      - name: marketing_flow_key
+        data_tests: [not_null, unique]
+      - name: flow_id
+        data_tests: [not_null, unique]
+      - name: marketing_flow_change_hash
+        data_tests: [not_null]

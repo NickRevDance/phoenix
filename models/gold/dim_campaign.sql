@@ -44,10 +44,10 @@ audience_rollup as (
 
     select
           a.campaign_id
-        , array_sort(collect_set(case when a.list_included_or_excluded = 'included' then a.list_id end))        as included_audience_ids
-        , array_sort(collect_set(case when a.list_included_or_excluded = 'included' then a.audience_name end))  as included_audience_names
-        , array_sort(collect_set(case when a.list_included_or_excluded = 'excluded' then a.list_id end))        as excluded_audience_ids
-        , array_sort(collect_set(case when a.list_included_or_excluded = 'excluded' then a.audience_name end))  as excluded_audience_names
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'included'
+            then named_struct('audience_id', a.list_id, 'audience_name', a.audience_name) end))                   as included_audiences
+        , array_sort(collect_set(case when a.list_included_or_excluded = 'excluded'
+            then named_struct('audience_id', a.list_id, 'audience_name', a.audience_name) end))                   as excluded_audiences
     from audience a
     group by a.campaign_id
 
@@ -86,10 +86,14 @@ final as (
         , c.send_strategy_method
         , c.send_option_use_smart_sending                                       as is_smart_sending
         , c.tracking_options_is_add_utm                                         as is_utm_tracking_added
-        , coalesce(ar.included_audience_ids, cast(array() as array<string>))                           as included_audience_ids
-        , coalesce(ar.included_audience_names, cast(array() as array<string>))                         as included_audience_names
-        , coalesce(ar.excluded_audience_ids, cast(array() as array<string>))                           as excluded_audience_ids
-        , coalesce(ar.excluded_audience_names, cast(array() as array<string>))                         as excluded_audience_names
+        -- ids and names come from one id-sorted array so position n is the same audience in both; a deleted
+        -- audience with no name keeps its slot as NULL
+        , coalesce(transform(ar.included_audiences, x -> x.audience_id), cast(array() as array<string>))   as included_audience_ids
+        , coalesce(transform(ar.included_audiences, x -> x.audience_name), cast(array() as array<string>)) as included_audience_names
+        , coalesce(ar.included_audiences, cast(array() as array<struct<audience_id: string, audience_name: string>>)) as included_audiences
+        , coalesce(transform(ar.excluded_audiences, x -> x.audience_id), cast(array() as array<string>))   as excluded_audience_ids
+        , coalesce(transform(ar.excluded_audiences, x -> x.audience_name), cast(array() as array<string>)) as excluded_audience_names
+        , coalesce(ar.excluded_audiences, cast(array() as array<struct<audience_id: string, audience_name: string>>)) as excluded_audiences
         , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
         , c.created                                                             as campaign_created_datetime_utc
         , c.updated                                                             as campaign_updated_datetime_utc
@@ -127,8 +131,10 @@ unknown_member as (
         , cast(null as boolean) as is_utm_tracking_added
         , cast(null as array<string>) as included_audience_ids
         , cast(null as array<string>) as included_audience_names
+        , cast(null as array<struct<audience_id: string, audience_name: string>>) as included_audiences
         , cast(null as array<string>) as excluded_audience_ids
         , cast(null as array<string>) as excluded_audience_names
+        , cast(null as array<struct<audience_id: string, audience_name: string>>) as excluded_audiences
         , cast(null as array<string>) as tag_names
         , cast(null as timestamp) as campaign_created_datetime_utc
         , cast(null as timestamp) as campaign_updated_datetime_utc

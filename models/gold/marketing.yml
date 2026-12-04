@@ -31,7 +31,14 @@ models:
   - name: dim_campaign
     description: >
       One row per Klaviyo campaign: status, send channel and time, subject and sender (first message), included and
-      excluded audiences, and tags. A campaign with more than one message is an A/B test (is_ab_test).
+      excluded audiences, and tags. A campaign with more than one message is an A/B test (is_ab_test). The audience
+      arrays are for display; join to dim_audience through bridge_campaign_audience.
+    data_tests:
+      - dbt_utils.expression_is_true:  # audience ids and names line up by position
+          arguments:
+            expression: "size(included_audience_names) = size(included_audience_ids) and size(excluded_audience_names) = size(excluded_audience_ids)"
+          config:
+            where: "campaign_id <> 'UNKNOWN'"
     columns:
       - name: source_system
         description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
@@ -46,13 +53,79 @@ models:
         description: Distinct campaign message channels, comma-joined (email, sms).
       - name: send_datetime_utc
         description: campaign.send_time, falling back to the earliest message send time.
+      - name: included_audience_ids
+        description: Ids of the lists and segments the campaign was sent to (campaign_list included), sorted by id.
       - name: included_audience_names
-        description: Names of the lists and segments the campaign was sent to (campaign_list included).
+        description: >
+          Names matching included_audience_ids by position (same order, same length). NULL where the audience was
+          deleted in Klaviyo before the sync captured its name.
+      - name: included_audiences
+        description: Included lists and segments as id + name pairs (array of struct<audience_id, audience_name>).
+      - name: excluded_audience_ids
+        description: Ids of the lists and segments excluded from the send, sorted by id.
+      - name: excluded_audience_names
+        description: Names matching excluded_audience_ids by position; NULL where the name is unknown.
+      - name: excluded_audiences
+        description: Excluded lists and segments as id + name pairs (array of struct<audience_id, audience_name>).
       - name: tag_names
         description: Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday).
 
+  - name: bridge_campaign_audience
+    description: >
+      One row per Klaviyo campaign per list or segment it was sent to or excluded from (campaign_list). Join
+      dim_campaign to dim_audience through this table rather than pairing dim_campaign's audience arrays.
+      Audiences deleted in Klaviyo before the sync captured them carry audience_key -1 (is_audience_known false).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - campaign_id
+              - audience_id
+              - inclusion_type
+    columns:
+      - name: campaign_audience_key
+        description: xxhash64(campaign id, list/segment id, inclusion type).
+        data_tests: [not_null, unique]
+      - name: campaign_key
+        description: dim_campaign key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: audience_key
+        description: dim_audience key; -1 when the audience no longer exists in Klaviyo.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_audience')
+                field: audience_key
+      - name: audience_id
+        description: Klaviyo list or segment id (kept even when the audience was deleted).
+        data_tests: [not_null]
+      - name: audience_type
+        description: list or segment; NULL when the audience was deleted.
+      - name: inclusion_type
+        description: included or excluded.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['included', 'excluded']
+
   - name: dim_marketing_flow
-    description: One row per Klaviyo flow (automation) with status, trigger type, channels, message count and tags.
+    description: >
+      Klaviyo flows (automations), SCD2: one row per flow version from silver_snapshot_dim_marketing_flow.
+      Type 2: flow_name, flow_status, is_archived, trigger_type. Type 1 (latest value on every version):
+      send_channel, message_count, tag_names, created/updated. Filter is_current_row = 1, or use
+      v_dim_marketing_flow_current, for one row per flow.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - marketing_flow_key
+              - version_number
     columns:
       - name: source_system
         description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
@@ -61,7 +134,24 @@ models:
               arguments:
                 values: ['Klaviyo']
       - name: marketing_flow_key
-        description: xxhash64(flow id).
+        description: xxhash64(flow id); the same on every version of a flow.
+        data_tests: [not_null]
+      - name: version_number
+        description: 1 = latest version.
+        data_tests: [not_null]
+      - name: is_current_row
+        description: 1 on the latest version with an open end date, else 0.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: scd_change_reason
+        description: Which tracked attributes changed from the prior version.
+
+  - name: v_dim_marketing_flow_current
+    description: Current version of each Klaviyo flow (dim_marketing_flow where is_current_row = 1), plus the -1 member.
+    columns:
+      - name: marketing_flow_key
         data_tests: [not_null, unique]
 
   - name: dim_marketing_flow_message
@@ -203,6 +293,11 @@ models:
         description: property_machine_open (Apple Mail Privacy Protection auto-open); false when absent. Event property columns are cast to fixed types here because Fivetran widens their source types as new values arrive.
       - name: is_bot_click
         description: property_bot_click; false when absent.
+      - name: audience_ids
+        description: >
+          Lists and segments Klaviyo credited the recipient to on the send (event property group_ids), sorted and
+          distinct; join to dim_audience on audience_id. Set on campaign events (and a few flow events); NULL when the
+          event carries none.
       - name: source_synced_datetime
         description: Fivetran _fivetran_synced, the incremental cursor.
 
@@ -257,6 +352,43 @@ models:
             combination_of_columns:
               - snapshot_date
               - audience_key
+
+  - name: fact_marketing_flow_status_daily
+    description: >
+      One row per Klaviyo flow per day (account timezone): the dim_marketing_flow version in effect that day, built
+      from silver_snapshot_dim_marketing_flow history, so the table is fully rebuildable. Count is_live per
+      snapshot_date for live flows per day or week. Klaviyo keeps current status only, so history starts the day
+      the snapshot first ran; a change is dated by the run that captured it.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - snapshot_date
+              - marketing_flow_key
+    columns:
+      - name: snapshot_date
+        description: Day the status applies to (account timezone).
+        data_tests: [not_null]
+      - name: marketing_flow_key
+        description: dim_marketing_flow key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_flow')
+                field: marketing_flow_key
+      - name: source_system
+        description: Always 'Klaviyo'.
+        data_tests: [not_null]
+      - name: flow_status
+        description: Klaviyo flow status on the snapshot day (live, manual, draft).
+      - name: is_live
+        description: flow_status = 'live' and the flow is not archived.
+        data_tests: [not_null]
+      - name: prior_flow_status
+        description: flow_status on the previous snapshot; NULL on a flow's first snapshot.
+      - name: is_status_changed
+        description: True when flow_status differs from the previous snapshot.
 
   - name: fact_marketing_flow_cohort_conversion
     description: >

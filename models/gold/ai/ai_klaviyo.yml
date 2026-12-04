@@ -115,16 +115,22 @@ models:
         description: "Is utm tracking added."
       - name: included_audience_ids
         data_type: array<string>
-        description: "Included list and segment ids."
+        description: "Included list and segment ids, sorted by id."
       - name: included_audience_names
         data_type: array<string>
-        description: "Names of the lists and segments the campaign was sent to (campaign_list included)."
+        description: "Names matching included_audience_ids by position; NULL where the audience was deleted before its name was captured."
+      - name: included_audiences
+        data_type: array<struct<audience_id:string,audience_name:string>>
+        description: "Included lists and segments as id + name pairs."
       - name: excluded_audience_ids
         data_type: array<string>
-        description: "Excluded list and segment ids."
+        description: "Excluded list and segment ids, sorted by id."
       - name: excluded_audience_names
         data_type: array<string>
-        description: "Excluded list and segment names."
+        description: "Names matching excluded_audience_ids by position; NULL where the name is unknown."
+      - name: excluded_audiences
+        data_type: array<struct<audience_id:string,audience_name:string>>
+        description: "Excluded lists and segments as id + name pairs."
       - name: tag_names
         data_type: array<string>
         description: "Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday)."
@@ -141,7 +147,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_dim_marketing_flow
-    description: "Klaviyo flows (automated, trigger-based), plus a -1 row. Same as gold dim_marketing_flow; contract enforced."
+    description: "Klaviyo flows (automated, trigger-based), plus a -1 row. Current version of each flow from gold v_dim_marketing_flow_current; contract enforced."
     config:
       contract:
         enforced: true
@@ -185,9 +191,6 @@ models:
       - name: etl_insert_datetime
         data_type: timestamp
         description: "Row written."
-      - name: etl_update_datetime
-        data_type: timestamp
-        description: "Row last updated."
   - name: ai_dim_marketing_flow_message
     description: "Klaviyo flow messages, plus a -1 row. Same as gold dim_marketing_flow_message; contract enforced."
     config:
@@ -683,6 +686,9 @@ models:
       - name: list_id
         data_type: string
         description: "List id."
+      - name: audience_ids
+        data_type: array<string>
+        description: "Lists and segments Klaviyo credited the recipient to on the send (event property group_ids); join to dim_audience on audience_id. NULL when the event carries none."
       - name: source_synced_datetime
         data_type: timestamp
         description: "Fivetran _fivetran_synced, the incremental cursor."
@@ -1067,6 +1073,93 @@ models:
       - name: members_removed
         data_type: bigint
         description: "Members who left the list that day (lists only)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_marketing_flow_status_daily
+    description: "Klaviyo flow status per day (count is_live for live flows). Same as gold fact_marketing_flow_status_daily; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key."
+      - name: snapshot_date_key
+        data_type: int
+        description: "dim_date key of snapshot_date."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: snapshot_date
+        data_type: date
+        description: "Day the status was taken."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id."
+      - name: flow_name
+        data_type: string
+        description: "Flow name."
+      - name: flow_status
+        data_type: string
+        description: "Flow status on the snapshot day (live, manual, draft)."
+      - name: is_archived
+        data_type: boolean
+        description: "Flow is archived."
+      - name: trigger_type
+        data_type: string
+        description: "What starts the flow."
+      - name: is_live
+        data_type: boolean
+        description: "Status is live and the flow is not archived."
+      - name: prior_flow_status
+        data_type: string
+        description: "Status on the previous snapshot."
+      - name: is_status_changed
+        data_type: boolean
+        description: "Status differs from the previous snapshot."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_bridge_campaign_audience
+    description: "One row per Klaviyo campaign per list or segment it was sent to or excluded from; joins dim_campaign to dim_audience. Same as gold bridge_campaign_audience; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: campaign_audience_key
+        data_type: bigint
+        description: "Row key."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: audience_key
+        data_type: bigint
+        description: "dim_audience key; -1 when the audience was deleted in Klaviyo."
+      - name: audience_id
+        data_type: string
+        description: "Klaviyo list or segment id."
+      - name: audience_type
+        data_type: string
+        description: "list or segment; NULL when the audience was deleted."
+      - name: inclusion_type
+        data_type: string
+        description: "included or excluded."
+      - name: is_audience_known
+        data_type: boolean
+        description: "The audience exists in dim_audience."
       - name: etl_insert_datetime
         data_type: timestamp
         description: "Row written."

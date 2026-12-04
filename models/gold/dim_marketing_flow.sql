@@ -1,81 +1,93 @@
-with
+{{ config(materialized = 'table') }}
 
-flow as (
+-- Type 2 attributes and SCD2 controls from silver_snapshot_dim_marketing_flow, Type 1 attributes from the
+-- current silver_stage_dim_marketing_flow row (a flow that has left the source keeps them as last written).
+-- One row per flow version; is_current_row is the reporting filter, v_dim_marketing_flow_current the current view.
 
-    select f.*
-    from {{ ref('silver_klaviyo_flow') }} f
+with flow_versions as (
+
+    select
+          snap_f.marketing_flow_key
+        , snap_f.source_system
+        , snap_f.flow_id
+        , snap_f.flow_name
+        , snap_f.flow_status
+        , snap_f.is_archived
+        , snap_f.trigger_type
+        , case when stg.marketing_flow_key is not null then stg.send_channel else snap_f.send_channel end                           as send_channel
+        , case when stg.marketing_flow_key is not null then stg.message_count else snap_f.message_count end                         as message_count
+        , case when stg.marketing_flow_key is not null then stg.tag_names else snap_f.tag_names end                                 as tag_names
+        , case when stg.marketing_flow_key is not null then stg.flow_created_datetime_utc else snap_f.flow_created_datetime_utc end as flow_created_datetime_utc
+        , case when stg.marketing_flow_key is not null then stg.flow_updated_datetime_utc else snap_f.flow_updated_datetime_utc end as flow_updated_datetime_utc
+        , snap_f.effective_start_datetime
+        , snap_f.effective_end_datetime
+        , {{ scd2_version_number('snap_f.marketing_flow_key') }} as version_number
+        , case
+            when lag(snap_f.marketing_flow_change_hash) over w is null then 'Initial load'
+            when lag(snap_f.marketing_flow_change_hash) over w = snap_f.marketing_flow_change_hash then 'Returned to source'
+            else coalesce(nullif(concat_ws(', '
+                , case when not (snap_f.flow_name <=> lag(snap_f.flow_name) over w) then 'flow_name' end
+                , case when not (snap_f.flow_status <=> lag(snap_f.flow_status) over w) then 'flow_status' end
+                , case when not (snap_f.is_archived <=> lag(snap_f.is_archived) over w) then 'is_archived' end
+                , case when not (snap_f.trigger_type <=> lag(snap_f.trigger_type) over w) then 'trigger_type' end
+              ), ''), 'Tracked attribute change')
+          end as scd_change_reason
+        , snap_f.record_source_table
+        , snap_f.etl_insert_datetime
+        , snap_f.etl_update_datetime
+        , snap_f.marketing_flow_change_hash
+        , snap_f.row_hash
+
+    from {{ ref('silver_snapshot_dim_marketing_flow') }} snap_f
+    left join {{ ref('silver_stage_dim_marketing_flow') }} stg
+        on stg.marketing_flow_key = snap_f.marketing_flow_key
+
+    window w as (partition by snap_f.marketing_flow_key order by snap_f.effective_start_datetime)
 
 ),
 
-message as (
+reserved_members as (
 
     select
-          fa.flow_id
-        , count(*)                                                              as message_count
-        , array_join(array_sort(collect_set(lower(fm.channel))), ', ')          as send_channel
-    from {{ ref('silver_klaviyo_flow_message') }} fm
-    inner join {{ ref('silver_klaviyo_flow_action') }} fa
-        on fa.id = fm.flow_action_id
-    group by fa.flow_id
+          cast({{ unknown_member_key() }} as bigint)   as marketing_flow_key
+        , 'Klaviyo'                                    as source_system
+        , 'UNKNOWN'                                    as flow_id
+        , 'Unknown'                                    as flow_name
+        , cast(null as string)                         as flow_status
+        , cast(null as boolean)                        as is_archived
+        , cast(null as string)                         as trigger_type
+        , cast(null as string)                         as send_channel
+        , cast(null as bigint)                         as message_count
+        , cast(null as array<string>)                  as tag_names
+        , cast(null as timestamp)                      as flow_created_datetime_utc
+        , cast(null as timestamp)                      as flow_updated_datetime_utc
+        , cast(null as timestamp)                      as effective_start_datetime
+        , cast(null as timestamp)                      as effective_end_datetime
+        , 1                                            as version_number
+        , 'Reserved member'                            as scd_change_reason
+        , 'Manual Seed'                                as record_source_table
+        , current_timestamp()                          as etl_insert_datetime
+        , current_timestamp()                          as etl_update_datetime
+        , 'Reserved member -- not derived from a hash.' as marketing_flow_change_hash
+        , 'RESERVED'                                   as row_hash
 
 ),
 
-tags as (
+unioned as (
 
-    select
-          ft.flow_id
-        , array_sort(collect_set(t.name))                                       as tag_names
-    from {{ ref('silver_klaviyo_flow_tag') }} ft
-    inner join {{ ref('silver_klaviyo_tags') }} t
-        on t.id = ft.tag_id
-    group by ft.flow_id
+    select * from flow_versions
+    union all
+    select * from reserved_members
 
 ),
 
 final as (
 
     select
-          xxhash64(f.id)                                                        as marketing_flow_key
-        , 'Klaviyo'                                                             as source_system
-        , f.id                                                                  as flow_id
-        , f.name                                                                as flow_name
-        , f.status                                                              as flow_status
-        , coalesce(f.archived, false)                                           as is_archived
-        , f.trigger_type
-        , msg.send_channel
-        , coalesce(msg.message_count, 0)                                        as message_count
-        , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
-        , f.created                                                             as flow_created_datetime_utc
-        , f.updated                                                             as flow_updated_datetime_utc
-        , {{ audit_columns() }}
-    from flow f
-    left join message msg
-        on msg.flow_id = f.id
-    left join tags tg
-        on tg.flow_id = f.id
-
-),
-
-unknown_member as (
-
-    select
-          cast({{ unknown_member_key() }} as bigint) as marketing_flow_key
-        , 'Klaviyo' as source_system
-        , 'UNKNOWN' as flow_id
-        , 'Unknown' as flow_name
-        , cast(null as string) as flow_status
-        , cast(null as boolean) as is_archived
-        , cast(null as string) as trigger_type
-        , cast(null as string) as send_channel
-        , cast(null as bigint) as message_count
-        , cast(null as array<string>) as tag_names
-        , cast(null as timestamp) as flow_created_datetime_utc
-        , cast(null as timestamp) as flow_updated_datetime_utc
-        , current_timestamp() as etl_insert_datetime
-        , current_timestamp() as etl_update_datetime
+          u.*
+        , {{ scd2_is_current_row() }} as is_current_row
+    from unioned u
 
 )
 
 select * from final
-union all
-select * from unknown_member
