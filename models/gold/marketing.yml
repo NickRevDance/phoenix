@@ -59,14 +59,10 @@ models:
         description: >
           Names matching included_audience_ids by position (same order, same length). NULL where the audience was
           deleted in Klaviyo before the sync captured its name.
-      - name: included_audiences
-        description: Included lists and segments as id + name pairs (array of struct<audience_id, audience_name>).
       - name: excluded_audience_ids
         description: Ids of the lists and segments excluded from the send, sorted by id.
       - name: excluded_audience_names
         description: Names matching excluded_audience_ids by position; NULL where the name is unknown.
-      - name: excluded_audiences
-        description: Excluded lists and segments as id + name pairs (array of struct<audience_id, audience_name>).
       - name: tag_names
         description: Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday).
 
@@ -113,6 +109,78 @@ models:
           - accepted_values:
               arguments:
                 values: ['included', 'excluded']
+
+  - name: bridge_campaign_recipient_audience
+    description: >
+      One row per Klaviyo campaign per recipient per list/segment Klaviyo credited the recipient to on the send
+      (event property group_ids). Join any campaign event to its audiences on campaign_key + marketing_profile_key,
+      then to dim_audience on audience_key. A recipient in two audiences has two rows, so dedupe before counting
+      recipients across audiences. Audiences deleted before the sync captured them carry audience_key -1.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - campaign_id
+              - profile_id
+              - audience_id
+    columns:
+      - name: campaign_recipient_audience_key
+        description: xxhash64(campaign id, profile id, list/segment id).
+        data_tests: [not_null, unique]
+      - name: campaign_key
+        description: >
+          xxhash64(campaign id), the same key as fact_marketing_event.campaign_key. A campaign's events can land before
+          the campaign itself syncs, so the relationship test warns rather than fails (as on fact_marketing_event).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+              config:
+                severity: warn
+      - name: marketing_profile_key
+        description: dim_marketing_profile key.
+        data_tests: [not_null]
+      - name: audience_key
+        description: dim_audience key; -1 when the audience no longer exists in Klaviyo.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_audience')
+                field: audience_key
+      - name: source_synced_datetime
+        description: Latest Fivetran _fivetran_synced of the events behind the row, the incremental cursor.
+
+  - name: fact_campaign_audience_performance
+    description: >
+      One row per Klaviyo campaign per list/segment its recipients were credited to (bridge_campaign_recipient_audience),
+      with the same metrics and rates as fact_campaign_performance counted over those recipients' campaign events
+      (opens, clicks, conversions included). A recipient credited to two audiences counts in both, so audience rows
+      do not sum to the campaign total; use fact_campaign_performance for campaign totals. audience_key -1 rows hold
+      recipients with no audience recorded ('No audience recorded') or deleted audiences ('Deleted audience').
+    columns:
+      - name: campaign_audience_performance_key
+        description: xxhash64(campaign id, list/segment id, or 'NONE' when no audience was recorded).
+        data_tests: [not_null, unique]
+      - name: campaign_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: audience_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_audience')
+                field: audience_key
+      - name: send_date_key
+        description: dim_date key of send_date; -1 when the campaign has no send time.
+        data_tests: [not_null]
 
   - name: dim_marketing_flow
     description: >
@@ -293,11 +361,6 @@ models:
         description: property_machine_open (Apple Mail Privacy Protection auto-open); false when absent. Event property columns are cast to fixed types here because Fivetran widens their source types as new values arrive.
       - name: is_bot_click
         description: property_bot_click; false when absent.
-      - name: audience_ids
-        description: >
-          Lists and segments Klaviyo credited the recipient to on the send (event property group_ids), sorted and
-          distinct; join to dim_audience on audience_id. Set on campaign events (and a few flow events); NULL when the
-          event carries none.
       - name: source_synced_datetime
         description: Fivetran _fivetran_synced, the incremental cursor.
 

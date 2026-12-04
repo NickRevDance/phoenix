@@ -90,10 +90,8 @@ final as (
         -- audience with no name keeps its slot as NULL
         , coalesce(transform(ar.included_audiences, x -> x.audience_id), cast(array() as array<string>))   as included_audience_ids
         , coalesce(transform(ar.included_audiences, x -> x.audience_name), cast(array() as array<string>)) as included_audience_names
-        , coalesce(ar.included_audiences, cast(array() as array<struct<audience_id: string, audience_name: string>>)) as included_audiences
         , coalesce(transform(ar.excluded_audiences, x -> x.audience_id), cast(array() as array<string>))   as excluded_audience_ids
         , coalesce(transform(ar.excluded_audiences, x -> x.audience_name), cast(array() as array<string>)) as excluded_audience_names
-        , coalesce(ar.excluded_audiences, cast(array() as array<struct<audience_id: string, audience_name: string>>)) as excluded_audiences
         , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
         , c.created                                                             as campaign_created_datetime_utc
         , c.updated                                                             as campaign_updated_datetime_utc
@@ -131,10 +129,8 @@ unknown_member as (
         , cast(null as boolean) as is_utm_tracking_added
         , cast(null as array<string>) as included_audience_ids
         , cast(null as array<string>) as included_audience_names
-        , cast(null as array<struct<audience_id: string, audience_name: string>>) as included_audiences
         , cast(null as array<string>) as excluded_audience_ids
         , cast(null as array<string>) as excluded_audience_names
-        , cast(null as array<struct<audience_id: string, audience_name: string>>) as excluded_audiences
         , cast(null as array<string>) as tag_names
         , cast(null as timestamp) as campaign_created_datetime_utc
         , cast(null as timestamp) as campaign_updated_datetime_utc

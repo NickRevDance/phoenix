@@ -21,10 +21,8 @@ select
     , g.is_utm_tracking_added
     , g.included_audience_ids
     , g.included_audience_names
-    , g.included_audiences
     , g.excluded_audience_ids
     , g.excluded_audience_names
-    , g.excluded_audiences
     , g.tag_names
     , g.campaign_created_datetime_utc
     , g.campaign_updated_datetime_utc
