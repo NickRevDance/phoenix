@@ -1,0 +1,29 @@
+version: 2
+
+snapshots:
+  - name: silver_snapshot_dim_marketing_flow
+    relation: ref('silver_stage_dim_marketing_flow')
+
+    description: >
+      Type 2 historical snapshot of DIM_MARKETING_FLOW. A new version is created
+      whenever marketing_flow_change_hash changes for a flow (name, status,
+      archived flag, trigger type). Klaviyo keeps only current status, so this
+      is the only record of status history. A flow that leaves the source has
+      its open version closed (hard_deletes: invalidate). Changing the attribute
+      list behind marketing_flow_change_hash re-versions every flow, so do that
+      with a deliberate snapshot reset, never in place.
+
+    config:
+      schema: silver_history
+      unique_key: marketing_flow_key
+      strategy: check
+      hard_deletes: invalidate
+
+      check_cols:
+        - marketing_flow_change_hash
+
+      snapshot_meta_column_names:
+        dbt_valid_from: effective_start_datetime
+        dbt_valid_to: effective_end_datetime
+        dbt_scd_id: row_hash
+        dbt_updated_at: etl_update_datetime

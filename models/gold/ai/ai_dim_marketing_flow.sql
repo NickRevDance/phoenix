@@ -14,5 +14,4 @@ select
     , g.flow_created_datetime_utc
     , g.flow_updated_datetime_utc
     , g.etl_insert_datetime
-    , g.etl_update_datetime
-from {{ ref('dim_marketing_flow') }} as g
+from {{ ref('v_dim_marketing_flow_current') }} as g

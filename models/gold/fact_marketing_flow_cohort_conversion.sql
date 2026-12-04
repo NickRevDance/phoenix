@@ -66,7 +66,7 @@ recipient_outcome as (
 flow as (
 
     select f.*
-    from {{ ref('dim_marketing_flow') }} f
+    from {{ ref('v_dim_marketing_flow_current') }} f
 
 ),
 
