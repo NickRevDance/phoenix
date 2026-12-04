@@ -119,18 +119,12 @@ models:
       - name: included_audience_names
         data_type: array<string>
         description: "Names matching included_audience_ids by position; NULL where the audience was deleted before its name was captured."
-      - name: included_audiences
-        data_type: array<struct<audience_id:string,audience_name:string>>
-        description: "Included lists and segments as id + name pairs."
       - name: excluded_audience_ids
         data_type: array<string>
         description: "Excluded list and segment ids, sorted by id."
       - name: excluded_audience_names
         data_type: array<string>
         description: "Names matching excluded_audience_ids by position; NULL where the name is unknown."
-      - name: excluded_audiences
-        data_type: array<struct<audience_id:string,audience_name:string>>
-        description: "Excluded lists and segments as id + name pairs."
       - name: tag_names
         data_type: array<string>
         description: "Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday)."
@@ -686,9 +680,6 @@ models:
       - name: list_id
         data_type: string
         description: "List id."
-      - name: audience_ids
-        data_type: array<string>
-        description: "Lists and segments Klaviyo credited the recipient to on the send (event property group_ids); join to dim_audience on audience_id. NULL when the event carries none."
       - name: source_synced_datetime
         data_type: timestamp
         description: "Fivetran _fivetran_synced, the incremental cursor."
@@ -1160,6 +1151,198 @@ models:
       - name: is_audience_known
         data_type: boolean
         description: "The audience exists in dim_audience."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_bridge_campaign_recipient_audience
+    description: "Lists and segments Klaviyo credited each recipient to on a campaign send; join events on campaign_key + marketing_profile_key. Same as gold bridge_campaign_recipient_audience; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: campaign_recipient_audience_key
+        data_type: bigint
+        description: "Row key."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: marketing_profile_key
+        data_type: bigint
+        description: "dim_marketing_profile key."
+      - name: profile_id
+        data_type: string
+        description: "Klaviyo profile id."
+      - name: audience_key
+        data_type: bigint
+        description: "dim_audience key; -1 when the audience was deleted in Klaviyo."
+      - name: audience_id
+        data_type: string
+        description: "Klaviyo list or segment id."
+      - name: audience_type
+        data_type: string
+        description: "list or segment; NULL when the audience was deleted."
+      - name: is_audience_known
+        data_type: boolean
+        description: "The audience exists in dim_audience."
+      - name: source_synced_datetime
+        data_type: timestamp
+        description: "Fivetran _fivetran_synced, the incremental cursor."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
+  - name: ai_fact_campaign_audience_performance
+    description: "Klaviyo campaign metrics per list/segment the recipients were credited to; audience rows overlap, so they do not sum to the campaign. Same as gold fact_campaign_audience_performance; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: campaign_audience_performance_key
+        data_type: bigint
+        description: "Row key."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key."
+      - name: campaign_id
+        data_type: string
+        description: "Klaviyo campaign id."
+      - name: campaign_name
+        data_type: string
+        description: "Campaign name."
+      - name: send_channel
+        data_type: string
+        description: "Campaign message channels."
+      - name: send_datetime_utc
+        data_type: timestamp
+        description: "Send time (UTC)."
+      - name: send_date
+        data_type: date
+        description: "UTC date of send_datetime_utc."
+      - name: send_date_key
+        data_type: int
+        description: "dim_date key of send_date."
+      - name: audience_key
+        data_type: bigint
+        description: "dim_audience key; -1 for no audience recorded or a deleted audience."
+      - name: audience_id
+        data_type: string
+        description: "Klaviyo list or segment id; NULL when no audience was recorded."
+      - name: audience_type
+        data_type: string
+        description: "list or segment."
+      - name: audience_name
+        data_type: string
+        description: "Audience name, 'Deleted audience' or 'No audience recorded'."
+      - name: is_audience_known
+        data_type: boolean
+        description: "The audience exists in dim_audience."
+      - name: first_received_date
+        data_type: date
+        description: "First Received event date."
+      - name: last_event_date
+        data_type: date
+        description: "Latest event date."
+      - name: recipients
+        data_type: bigint
+        description: "Received + Bounced events (Klaviyo recipients)."
+      - name: bounces
+        data_type: bigint
+        description: "Bounced events (each retry counts)."
+      - name: hard_bounces
+        data_type: bigint
+        description: "Hard bounce events."
+      - name: failed
+        data_type: bigint
+        description: "Failed sends (Dropped Email / failed SMS)."
+      - name: skipped
+        data_type: bigint
+        description: "Skipped sends."
+      - name: opens
+        data_type: bigint
+        description: "Opens."
+      - name: opens_unique
+        data_type: bigint
+        description: "Unique profiles that opened."
+      - name: human_opens_unique
+        data_type: bigint
+        description: "Unique openers excluding Apple MPP machine opens."
+      - name: clicks
+        data_type: bigint
+        description: "Clicks."
+      - name: clicks_unique
+        data_type: bigint
+        description: "Unique profiles that clicked."
+      - name: human_clicks_unique
+        data_type: bigint
+        description: "Unique clickers excluding bot clicks."
+      - name: unsubscribes
+        data_type: bigint
+        description: "Unsubscribes."
+      - name: spam_complaints
+        data_type: bigint
+        description: "Spam complaints."
+      - name: conversions
+        data_type: bigint
+        description: "Conversion events credited."
+      - name: conversion_uniques
+        data_type: bigint
+        description: "Unique profiles that converted."
+      - name: conversion_value
+        data_type: decimal(38,6)
+        description: "Sum of conversion-metric value attributed to the campaign."
+      - name: delivered
+        data_type: bigint
+        description: "recipients - bounces, i.e. Received events."
+      - name: delivery_rate
+        data_type: decimal(18,6)
+        description: "delivered / recipients."
+      - name: open_rate
+        data_type: decimal(18,6)
+        description: "opens_unique / delivered. Inflated by Apple MPP; use human_open_rate or click_rate as the KPI."
+      - name: human_open_rate
+        data_type: decimal(18,6)
+        description: "human_opens_unique / delivered."
+      - name: click_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / delivered."
+      - name: click_to_open_rate
+        data_type: decimal(18,6)
+        description: "clicks_unique / opens_unique."
+      - name: bounce_rate
+        data_type: decimal(18,6)
+        description: "bounces / recipients."
+      - name: bounced_or_failed_rate
+        data_type: decimal(18,6)
+        description: "(failed + bounces) / (recipients + failed)."
+      - name: unsubscribe_rate
+        data_type: decimal(18,6)
+        description: "unsubscribes / delivered."
+      - name: spam_complaint_rate
+        data_type: decimal(18,6)
+        description: "spam_complaints / delivered."
+      - name: conversion_rate
+        data_type: decimal(18,6)
+        description: "conversion_uniques / delivered."
+      - name: revenue_per_recipient
+        data_type: decimal(38,6)
+        description: "conversion_value / recipients."
+      - name: average_order_value
+        data_type: decimal(38,6)
+        description: "conversion_value / conversions."
       - name: etl_insert_datetime
         data_type: timestamp
         description: "Row written."

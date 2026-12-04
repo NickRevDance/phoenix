@@ -132,12 +132,6 @@ final as (
         , cast(r.property_url as string)                                         as page_url
         , cast(r.property_form_id as string)                                     as form_id
         , cast(r.property_list_id as string)                                     as list_id
-        -- lists and segments Klaviyo credits the recipient to on a send; a few 2025 rows hold Python-style
-        -- "['id']" elements, so quotes and brackets are stripped before splitting
-        , array_sort(array_distinct(filter(
-            flatten(transform(from_json(cast(r.property_group_ids as string), 'array<string>'),
-                              x -> split(translate(x, concat('[] ', chr(39)), ''), ','))),
-            x -> x <> '')))                                                     as audience_ids
         , r._fivetran_synced                                                    as source_synced_datetime
         , 'phoenix_raw.klaviyo_rev.event'                                       as record_source_table
         , {{ audit_columns() }}
