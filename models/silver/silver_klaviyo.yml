@@ -105,7 +105,7 @@ models:
       - name: person_id
         data_tests: [not_null, unique]
   - name: silver_klaviyo_list
-    description: "Klaviyo list. Lists. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
+    description: "Klaviyo list. Lists. Raw columns keep their Fivetran names; lists deleted in Klaviyo are kept with _fivetran_deleted = true so audience keys already on facts and bridges stay valid."
     columns:
       - name: id
         data_tests: [not_null, unique]
@@ -138,7 +138,7 @@ models:
       - name: email
         description: Lower-cased and trimmed; blank becomes NULL.
   - name: silver_klaviyo_segment
-    description: "Klaviyo segment. Segments with their definition. Raw columns keep their Fivetran names; rows Fivetran marks deleted are dropped."
+    description: "Klaviyo segment. Segments with their definition. Raw columns keep their Fivetran names; segments deleted in Klaviyo are kept with _fivetran_deleted = true so audience keys already on facts and bridges stay valid."
     columns:
       - name: id
         data_tests: [not_null, unique]

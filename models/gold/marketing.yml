@@ -115,7 +115,7 @@ models:
       One row per Klaviyo campaign per recipient per list/segment Klaviyo credited the recipient to on the send
       (event property group_ids). Join any campaign event to its audiences on campaign_key + marketing_profile_key,
       then to dim_audience on audience_key. A recipient in two audiences has two rows, so dedupe before counting
-      recipients across audiences. Audiences deleted before the sync captured them carry audience_key -1.
+      recipients across audiences. Audiences deleted before the sync captured them carry audience_key -1; ones deleted later keep their key and show is_source_deleted_flag on dim_audience.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -246,7 +246,9 @@ models:
   - name: dim_audience
     description: >
       Klaviyo lists and segments in one dimension (audience_type), with tags and current member count. Member
-      counts come from Fivetran's membership tables, where removals only apply at the weekly re-sync.
+      counts come from Fivetran's membership tables, where removals only apply at the weekly re-sync. Audiences
+      deleted in Klaviyo after Fivetran synced them stay on the dimension with is_source_deleted_flag = true, so
+      keys already written to incremental bridges and facts keep resolving.
     columns:
       - name: source_system
         description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
@@ -262,6 +264,9 @@ models:
           - accepted_values:
               arguments:
                 values: ['list', 'segment']
+      - name: is_source_deleted_flag
+        description: True when Fivetran marks the list or segment deleted in Klaviyo; current_member_count is 0 on these rows.
+        data_tests: [not_null]
 
   - name: dim_marketing_profile
     description: >

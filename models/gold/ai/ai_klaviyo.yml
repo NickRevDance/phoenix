@@ -276,7 +276,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_dim_audience
-    description: "Klaviyo lists and segments, plus a -1 row. Same as gold dim_audience; contract enforced."
+    description: "Klaviyo lists and segments (including ones deleted in Klaviyo, flagged), plus a -1 row. Same as gold dim_audience; contract enforced."
     config:
       contract:
         enforced: true
@@ -304,7 +304,10 @@ models:
         description: "Klaviyo tag names."
       - name: current_member_count
         data_type: bigint
-        description: "Current member count."
+        description: "Current member count (0 when the audience is deleted in Klaviyo)."
+      - name: is_source_deleted_flag
+        data_type: boolean
+        description: "True when the list or segment was deleted in Klaviyo; kept so campaign history still resolves to it."
       - name: audience_created_datetime_utc
         data_type: timestamp
         description: "Audience created datetime (utc)."
