@@ -31,6 +31,7 @@ audience as (
     select a.*
     from {{ ref('dim_audience') }} a
     where a.audience_key <> {{ unknown_member_key() }}
+      and not a.is_source_deleted_flag
 
 ),
 

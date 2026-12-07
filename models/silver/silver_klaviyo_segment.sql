@@ -7,5 +7,5 @@ SELECT
     , b.created
     , b.updated
     , b._fivetran_synced
+    , b._fivetran_deleted
 FROM {{ ref('bronze_klaviyo_segment') }} b
-WHERE NOT COALESCE(b._fivetran_deleted, false)

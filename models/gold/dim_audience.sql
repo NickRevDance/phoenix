@@ -9,6 +9,7 @@ audience as (
         , cast(null as string)                                                  as segment_definition
         , l.created
         , l.updated
+        , coalesce(l._fivetran_deleted, false)                                  as is_source_deleted
     from {{ ref('silver_klaviyo_list') }} l
 
     union all
@@ -20,6 +21,7 @@ audience as (
         , s.definition                                                          as segment_definition
         , s.created
         , s.updated
+        , coalesce(s._fivetran_deleted, false)                                  as is_source_deleted
     from {{ ref('silver_klaviyo_segment') }} s
 
 ),
@@ -88,7 +90,8 @@ final as (
         , a.audience_name
         , a.segment_definition
         , coalesce(tg.tag_names, cast(array() as array<string>))                                       as tag_names
-        , coalesce(m.member_count, 0)                                           as current_member_count
+        , case when a.is_source_deleted then 0 else coalesce(m.member_count, 0) end as current_member_count
+        , a.is_source_deleted                                                   as is_source_deleted_flag
         , a.created                                                             as audience_created_datetime_utc
         , a.updated                                                             as audience_updated_datetime_utc
         , 'REVOLUTION'                                                          as platform_account
@@ -117,6 +120,7 @@ unknown_member as (
         , cast(null as string) as segment_definition
         , cast(null as array<string>) as tag_names
         , cast(null as bigint) as current_member_count
+        , false as is_source_deleted_flag
         , cast(null as timestamp) as audience_created_datetime_utc
         , cast(null as timestamp) as audience_updated_datetime_utc
         , cast(null as string) as platform_account
