@@ -88,6 +88,10 @@ vars:
   # all-channel D365 order event marketing reports on; Placed Order (Xd7Kd4) is BigCommerce web orders only.
   klaviyo_conversion_metric_id: 'Ujfswt'
 
+  # EDW-112 (DIM_CAMPAIGN spec v1.2, T5): campaign compliance is measured from FY27 forward. A platform object whose
+  # last activity is before this date is is_pre_register on bridge_campaign_platform and left out of the measures.
+  campaign_compliance_start_date: '2026-07-01'
+
   # EDW-117 item 11 (Inventory spec v2.6, Section 2.1): D365 service items that carry a
   # stock quantity but are not inventory positions and will never be in DIM_PRODUCT.
   # Catalog items (CAT-*) are excluded by pattern in the model. Add here, not in SQL.

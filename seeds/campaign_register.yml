@@ -1,0 +1,32 @@
+version: 2
+
+seeds:
+  - name: campaign_register
+    description: >
+      Governed campaign register (DIM_CAMPAIGN spec v1.2, Section 7.1; EDW-112). One row per campaign
+      version in the EDW-129 effective-dated shape: a Type 2 change closes the current row and opens a
+      new one, a Type 1 change edits the current row. Maintained by the gold layer owner. Loads as string;
+      ref_campaign_register casts and carries the tests.
+    config:
+      column_types:
+        campaign_id: string
+        campaign_name: string
+        campaign_type: string
+        initiative_code: string
+        fiscal_year: string
+        business_line: string
+        primary_brand: string
+        objective: string
+        audience: string
+        is_marketing: string
+        is_always_on: string
+        start_date: string
+        end_date: string
+        campaign_status_override: string
+        owner_role: string
+        cost_center: string
+        register_notes: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string

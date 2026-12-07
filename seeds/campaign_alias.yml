@@ -1,0 +1,20 @@
+version: 2
+
+seeds:
+  - name: campaign_alias
+    description: >
+      Platform-object to governed-campaign aliases (DIM_CAMPAIGN spec v1.2, Sections 3.4 and 7.2; EDW-112).
+      match_type drives the resolution rule in bridge_campaign_platform (OBJECT_ID R0, NAME_EXACT R1,
+      TAG R2, NAME_CONTAINS R2a, UTM_PREFIX R3, CODE_EXACT R4, PARENT_NAME R5, PROGRAM_TAG R6).
+      EDW-129 effective-dated shape. Loads as string; ref_campaign_alias normalizes and carries the tests.
+    config:
+      column_types:
+        match_platform: string
+        match_type: string
+        match_value: string
+        campaign_id: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        alias_notes: string

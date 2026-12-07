@@ -1,0 +1,10 @@
+platform_account,message_type,klaviyo_campaign_id,flow_message_id,exclude_from_reporting,exclusion_reason,override_notes,effective_from_date,effective_to_date,approved_by_role,approved_date
+REVOLUTION,SEND,01K1GTX1JSE1CKHGP1SJJV7BB9,,true,OVERRIDE_CLONE_OR_RESEND,July 2025 enrollment clone,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K1GV469YNKC876J70TZYQA8T,,true,OVERRIDE_CLONE_OR_RESEND,July 2025 enrollment clone,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K1GV5DG48JVEE2G8FQVP43QW,,true,OVERRIDE_CLONE_OR_RESEND,July 2025 enrollment clone,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K89EJJAJ15WVYZH0468E54F5,,true,OVERRIDE_TEST,October 2025 single-recipient notice (clone),2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K899RA2H34HBBQBV6KAFWZHT,,true,OVERRIDE_TEST,October 2025 single-recipient notice,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K9A99ZBKYENPV78SDMXKPSK2,,true,OVERRIDE_CLONE_OR_RESEND,November 2025 resend,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01K9FD1Q6NT4XMJJEN2NZ02HDD,,true,OVERRIDE_CLONE_OR_RESEND,November 2025 clone,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01M78CVNTWQ0S95F21MF2KW2QD,,true,OVERRIDE_CLONE_OR_RESEND,NEW Comp Markdowns US Only - cancelled copy superseded by the GOOD send of November 17 2026,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SEND,01M3MHK0HYY53PBK82QA3NW5XB,,false,OVERRIDE_INCLUDE,Comp Test for Content Direction - a real FY27 Competition send to the full active list; kept in reporting although the name rule matches,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04

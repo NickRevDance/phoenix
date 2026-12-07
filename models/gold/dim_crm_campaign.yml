@@ -14,3 +14,15 @@ models:
         tests: [is_valid_key]
       - name: parent_crm_campaign_key
         description: crm_campaign_key of Campaign.ParentId.
+      - name: campaign_key
+        description: >
+          Governed campaign (EDW-112) from bridge_campaign_platform: the campaign's own name, else its parent's.
+          -1 when unresolved and on the Unknown member, 0 on No Campaign.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ref_campaign_register')
+                field: campaign_key
+              config:
+                where: "campaign_key not in (-1, 0)"
