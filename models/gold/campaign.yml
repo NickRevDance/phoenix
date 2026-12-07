@@ -1,7 +1,7 @@
 version: 2
 
 # EDW-112: governed campaign register, aliases, platform bridge and the message dimension
-# (DIM_CAMPAIGN spec v1.2). PR 1 is additive; the governed dim_campaign and the cutover come in PR 2.
+# (DIM_CAMPAIGN spec v1.2), and in PR 2 (spec v1.5) the governed dim_campaign and v_dim_campaign_current.
 
 models:
   - name: ref_campaign_register
@@ -191,17 +191,13 @@ models:
         description: xxhash64(platform, platform_account, platform_object_type, platform_object_id).
         data_tests: [is_valid_key]
       - name: campaign_key
-        description: >
-          Governed campaign; -1 when unresolved or ambiguous. Points at ref_campaign_register until the governed
-          dim_campaign replaces it (PR 2).
+        description: Governed campaign (dim_campaign); -1 when unresolved or ambiguous.
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('ref_campaign_register')
+                to: ref('dim_campaign')
                 field: campaign_key
-              config:
-                where: "campaign_key <> -1"
       - name: campaign_id
         description: Resolved register id, or UNCLASSIFIED.
         data_tests: [not_null]
@@ -267,15 +263,13 @@ models:
               config:
                 where: "message_type = 'FLOW_MESSAGE'"
       - name: campaign_key
-        description: Governed campaign from the send's or the flow's bridge row; -1 when unresolved.
+        description: Governed campaign (dim_campaign) from the send's or the flow's bridge row; -1 when unresolved.
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('ref_campaign_register')
+                to: ref('dim_campaign')
                 field: campaign_key
-              config:
-                where: "campaign_key <> -1"
       - name: message_purpose
         description: >
           MARKETING, TRANSACTIONAL or ADMIN from the message's own tags (the flow's tags on flow messages); a
@@ -326,3 +320,103 @@ models:
               arguments:
                 to: ref('dim_marketing_message')
                 field: marketing_message_key
+
+  - name: dim_campaign
+    description: >
+      DIM_CAMPAIGN (EDW-107) -- the governed campaign master: one row per Marketing initiative per version, built
+      from the effective-dated register (ref_campaign_register). A campaign is the initiative Marketing tags in
+      Klaviyo and writes into paid UTMs (FY27-RECITAL, ENERGIZE-2026); a Klaviyo send is a message
+      (dim_marketing_message). Type 2 on campaign_type, initiative_code, business_line, objective, audience and
+      is_marketing; the other attributes come from the current register row on every version. 0 NO_CAMPAIGN and
+      -1 UNCLASSIFIED are reserved members. Report through v_dim_campaign_current.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - campaign_key
+              - version_number
+      - one_current_row_per_key:
+          name: dim_campaign_one_current_row_per_key
+          arguments:
+            key_columns: ['campaign_key']
+      - dbt_utils.expression_is_true:
+          name: dim_campaign_end_not_before_start
+          arguments:
+            expression: "end_date >= start_date"
+          config:
+            where: "end_date is not null and start_date is not null"
+    columns:
+      - name: campaign_key
+        description: xxhash64(campaign_id); stable across versions, unique with version_number. 0 and -1 reserved.
+        data_tests: [not_null]
+      - name: campaign_id
+        description: Readable governed id (FY27-RECITAL, ENERGIZE-2026); NO_CAMPAIGN / UNCLASSIFIED on the reserved rows.
+        data_tests: [not_null]
+      - name: source_system
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['CAMPAIGN_REGISTER', 'Manual Seed']
+      - name: campaign_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['CAMPAIGN', 'PROGRAM', 'EVENT']
+              config:
+                where: "campaign_key not in (0, -1)"
+      - name: initiative_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['RECITAL', 'COMPETITION', 'ART_STONE', 'BTS', 'REWARDS', 'SALES_COLLABS', 'TARGETED_OFFERS', 'HOLIDAY', 'DSO', 'STUDIO_MERCH', 'EVENTS', 'ENERGIZE', 'LIFECYCLE', 'TRANSACTIONAL']
+              config:
+                where: "campaign_key not in (0, -1)"
+      - name: business_line
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC', 'BOTH']
+              config:
+                where: "campaign_key not in (0, -1)"
+      - name: objective
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Acquisition', 'Retention', 'Reactivation', 'Product Launch', 'Clearance', 'Loyalty', 'Brand', 'Event', 'Transactional', 'NOT_SET']
+      - name: audience
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Wholesale All', 'DSO Members', 'Wholesale Non-DSO', 'Parents and Dancers', 'Lapsed', 'New Customers', 'Segment', 'All', 'NOT_SET']
+      - name: campaign_status
+        description: PLANNED, ACTIVE, COMPLETED or CANCELLED from the dates as of the build date, unless the register overrides it.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['PLANNED', 'ACTIVE', 'COMPLETED', 'CANCELLED']
+              config:
+                where: "campaign_key not in (0, -1)"
+      - name: owner_role
+        data_tests: [not_null]
+      - name: approved_date
+        data_tests:
+          - not_null:
+              config:
+                where: "campaign_key not in (0, -1)"
+      - name: is_current_row
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+  - name: v_dim_campaign_current
+    description: >
+      Current version of each governed campaign plus the reserved members, without the SCD2 controls, with
+      activity from the platform bridge: channels observed, sent Klaviyo sends, live flows (live and not archived)
+      and paid UTM values resolving to the campaign, and the first and last activity dates. The -1 row counts the
+      unresolved platform objects. Power BI binds here.
+    columns:
+      - name: campaign_key
+        data_tests: [not_null, unique]
+      - name: campaign_id
+        data_tests: [not_null, unique]

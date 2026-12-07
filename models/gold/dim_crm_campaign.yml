@@ -22,7 +22,5 @@ models:
           - not_null
           - relationships:
               arguments:
-                to: ref('ref_campaign_register')
+                to: ref('dim_campaign')
                 field: campaign_key
-              config:
-                where: "campaign_key not in (-1, 0)"
