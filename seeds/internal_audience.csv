@@ -1,0 +1,7 @@
+platform_account,audience_id,internal_reason,audience_notes,effective_from_date,effective_to_date,approved_by_role,approved_date
+REVOLUTION,TqVNd8,TEST_LIST,Internal test list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,QPr8UB,EMPLOYEES,Employee distribution list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,RPMJJ6,SALES_TEAM,Sales team list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,WJVeVg,INTERNAL_TEAM,DSO and Rewards internal list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,SL7hgF,INTERNAL_TEAM,Internal design team list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04
+REVOLUTION,Vn8FN8,INTERNAL_TEAM,Personal internal list,2026-12-04,9999-12-31,Gold Layer Owner,2026-12-04

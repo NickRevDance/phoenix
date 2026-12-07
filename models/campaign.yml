@@ -1,0 +1,328 @@
+version: 2
+
+# EDW-112: governed campaign register, aliases, platform bridge and the message dimension
+# (DIM_CAMPAIGN spec v1.2). PR 1 is additive; the governed dim_campaign and the cutover come in PR 2.
+
+models:
+  - name: ref_campaign_register
+    description: >
+      REF_CAMPAIGN_REGISTER -- the governed campaign register, one row per campaign version from the
+      campaign_register seed (EDW-129 effective-dated shape). A campaign is a Marketing initiative (FY27-RECITAL,
+      ENERGIZE-2026); campaign_key = xxhash64(campaign_id), stable across versions. Effective windows are
+      [effective_from_date, effective_to_date) with 9999-12-31 open.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['campaign_id', 'effective_from_date']
+      - no_overlapping_effective_periods:
+          name: ref_campaign_register_no_overlapping_effective_periods
+          arguments:
+            partition_by: ['campaign_id']
+      - dbt_utils.expression_is_true:  # always-on programs are the only rows without a start date or fiscal year
+          name: ref_campaign_register_dated_unless_always_on
+          arguments:
+            expression: "is_always_on or (start_date is not null and fiscal_year is not null)"
+      - dbt_utils.expression_is_true:
+          name: ref_campaign_register_end_after_start
+          arguments:
+            expression: "end_date is null or end_date >= start_date"
+    columns:
+      - name: campaign_key
+        description: xxhash64(campaign_id); the same on every version.
+        data_tests: [not_null]
+      - name: campaign_id
+        description: Readable, immutable governed id (FY<yy>-<INITIATIVE>, <EVENT>-<YYYY>, or a program name).
+        data_tests: [not_null]
+      - name: campaign_name
+        data_tests: [not_null]
+      - name: campaign_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['CAMPAIGN', 'PROGRAM', 'EVENT']
+      - name: initiative_code
+        description: Governed initiative list; repeats across fiscal years. A new initiative adds a value here.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['RECITAL', 'COMPETITION', 'ART_STONE', 'BTS', 'REWARDS', 'SALES_COLLABS', 'TARGETED_OFFERS',
+                         'HOLIDAY', 'DSO', 'STUDIO_MERCH', 'EVENTS', 'ENERGIZE', 'LIFECYCLE', 'TRANSACTIONAL']
+      - name: business_line
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC', 'BOTH']
+      - name: objective
+        description: NOT_SET until Marketing supplies it.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Acquisition', 'Retention', 'Reactivation', 'Product Launch', 'Clearance', 'Loyalty', 'Brand',
+                         'Event', 'Transactional', 'NOT_SET']
+      - name: audience
+        description: NOT_SET until Marketing supplies it.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Wholesale All', 'DSO Members', 'Wholesale Non-DSO', 'Parents and Dancers', 'Lapsed',
+                         'New Customers', 'Segment', 'All', 'NOT_SET']
+      - name: is_marketing
+        description: False only for TRANSACTIONAL.
+        data_tests: [not_null]
+      - name: is_always_on
+        data_tests: [not_null]
+      - name: campaign_status_override
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['PLANNED', 'ACTIVE', 'COMPLETED', 'CANCELLED']
+      - name: owner_role
+        description: A team or role, never a person's name.
+        data_tests: [not_null]
+      - name: effective_from_date
+        data_tests: [not_null]
+      - name: approved_by_role
+        data_tests: [not_null]
+      - name: approved_date
+        data_tests: [not_null]
+
+  - name: ref_campaign_alias
+    description: >
+      REF_CAMPAIGN_ALIAS -- how a platform object resolves to a governed campaign. match_value_normalized is
+      trimmed and lower-cased (OBJECT_ID stays case-sensitive). rule_rank: OBJECT_ID 0, NAME_EXACT 10, TAG 20,
+      NAME_CONTAINS 25, UTM_PREFIX 30, CODE_EXACT 40, PARENT_NAME 50, PROGRAM_TAG 60 (to TRANSACTIONAL) or 61
+      (lifecycle). is_active_alias = 1 when today falls in the effective window; bridge_campaign_platform reads
+      active rows only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['match_platform', 'match_type', 'match_value_normalized', 'effective_from_date']
+      - no_overlapping_effective_periods:
+          name: ref_campaign_alias_no_overlapping_effective_periods
+          arguments:
+            partition_by: ['match_platform', 'match_type', 'match_value_normalized']
+    columns:
+      - name: match_platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['KLAVIYO', 'SALESFORCE', 'PAID', 'BIGCOMMERCE', 'ANY']
+      - name: match_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['OBJECT_ID', 'NAME_EXACT', 'TAG', 'NAME_CONTAINS', 'UTM_PREFIX', 'CODE_EXACT', 'PARENT_NAME', 'PROGRAM_TAG']
+      - name: match_value_normalized
+        data_tests: [not_null]
+      - name: rule_rank
+        data_tests: [not_null]
+      - name: campaign_id
+        description: Target register id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ref_campaign_register')
+                field: campaign_id
+      - name: approved_date
+        data_tests: [not_null]
+
+  - name: ref_internal_audience
+    description: >
+      REF_INTERNAL_AUDIENCE -- Klaviyo lists and segments holding only internal recipients. Feeds
+      dim_audience.is_internal_audience and dim_marketing_message.is_internal_audience_only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['platform_account', 'audience_id', 'effective_from_date']
+    columns:
+      - name: audience_id
+        data_tests: [not_null]
+      - name: internal_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['TEST_LIST', 'EMPLOYEES', 'SALES_TEAM', 'INTERNAL_TEAM']
+
+  - name: ref_marketing_message_override
+    description: >
+      REF_MARKETING_MESSAGE_OVERRIDE -- sends or flow messages settled by hand. An override row wins over the test
+      rules in dim_marketing_message in either direction: exclude_from_reporting true drops a clone, resend or test
+      the rules miss; false (OVERRIDE_INCLUDE) keeps a real send whose name happens to match the test rule.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['platform_account', 'message_type', 'message_id', 'effective_from_date']
+    columns:
+      - name: message_id
+        description: Klaviyo campaign id on SEND rows, flow message id on FLOW_MESSAGE rows.
+        data_tests: [not_null]
+      - name: message_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SEND', 'FLOW_MESSAGE']
+      - name: exclude_from_reporting
+        data_tests: [not_null]
+      - name: exclusion_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['OVERRIDE_TEST', 'OVERRIDE_CLONE_OR_RESEND', 'OVERRIDE_INCLUDE']
+
+  - name: bridge_campaign_platform
+    description: >
+      BRIDGE_CAMPAIGN_PLATFORM -- one row per platform object (Klaviyo send and flow, Salesforce campaign, paid
+      utm_campaign value, BigCommerce marketing promotion) with the governed campaign it resolves to and the rule
+      that resolved it (link_method). Type 1, rebuilt every run. Unresolved and ambiguous objects carry
+      campaign_key -1 (UNCLASSIFIED) and are counted, never guessed. Paid platform comes from utm_source
+      (PAID_OTHER where the source is blank or unrecognized). is_pre_register marks objects whose last activity is
+      before var campaign_compliance_start_date (FY27); a live flow is never pre-register.
+    data_tests:
+      - dbt_utils.expression_is_true:  # a current object should never be ambiguous; fix the alias that collides
+          name: bridge_campaign_platform_no_ambiguous_current_object
+          arguments:
+            expression: "link_method <> 'AMBIGUOUS'"
+          config:
+            where: "not is_pre_register"
+            severity: warn
+    columns:
+      - name: campaign_platform_key
+        description: xxhash64(platform, platform_account, platform_object_type, platform_object_id).
+        data_tests: [is_valid_key]
+      - name: campaign_key
+        description: >
+          Governed campaign; -1 when unresolved or ambiguous. Points at ref_campaign_register until the governed
+          dim_campaign replaces it (PR 2).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ref_campaign_register')
+                field: campaign_key
+              config:
+                where: "campaign_key <> -1"
+      - name: campaign_id
+        description: Resolved register id, or UNCLASSIFIED.
+        data_tests: [not_null]
+      - name: platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['KLAVIYO', 'SALESFORCE', 'META', 'PINTEREST', 'GOOGLE', 'BIGCOMMERCE', 'PAID_OTHER']
+      - name: platform_account
+        description: REVOLUTION for Klaviyo, Salesforce and paid; the storefront code (US, CA, TT) for BigCommerce.
+        data_tests: [not_null]
+      - name: platform_object_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SEND', 'FLOW', 'CAMPAIGN', 'UTM_CAMPAIGN', 'PROMOTION']
+      - name: platform_object_id
+        description: >
+          Klaviyo campaign or flow id; Salesforce 18-character id; lower-cased utm_campaign; DIM_PROMOTION
+          source_promotion_id.
+        data_tests: [not_null]
+      - name: link_method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['OVERRIDE', 'NAME_EXACT', 'TAG', 'NAME_CONTAINS', 'UTM_PREFIX', 'CODE_EXACT', 'PARENT', 'PROGRAM_TAG',
+                         'AMBIGUOUS', 'UNRESOLVED']
+      - name: matched_alias_value
+        description: The alias value or values that won (more than one on an ambiguous row).
+      - name: is_pre_register
+        data_tests: [not_null]
+
+  - name: dim_marketing_message
+    description: >
+      DIM_MARKETING_MESSAGE -- one row per Klaviyo message: a campaign send (SEND) or a flow message
+      (FLOW_MESSAGE), Type 1. A Klaviyo "campaign" is a Message here; the governed campaign is campaign_key.
+      marketing_message_key carries the interim dim_campaign.campaign_key and
+      dim_marketing_flow_message.marketing_flow_message_key values, so facts keep their keys at the PR 2 cutover.
+      Test and internal sends are flagged here (is_test_send, exclude_from_reporting, exclusion_reason).
+    columns:
+      - name: marketing_message_key
+        description: xxhash64(Klaviyo campaign id) on sends, xxhash64(flow message id) on flow messages. -1 Unknown.
+        data_tests: [is_valid_key]
+      - name: source_system
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Klaviyo']
+      - name: message_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SEND', 'FLOW_MESSAGE']
+              config:
+                where: "marketing_message_key <> -1"
+      - name: marketing_flow_key
+        description: Flow rows only; the flow in dim_marketing_flow.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_flow')
+                field: marketing_flow_key
+              config:
+                where: "message_type = 'FLOW_MESSAGE'"
+      - name: campaign_key
+        description: Governed campaign from the send's or the flow's bridge row; -1 when unresolved.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ref_campaign_register')
+                field: campaign_key
+              config:
+                where: "campaign_key <> -1"
+      - name: message_purpose
+        description: >
+          MARKETING, TRANSACTIONAL or ADMIN from the message's own tags (the flow's tags on flow messages); a
+          message with no purpose tag on the TRANSACTIONAL campaign reads TRANSACTIONAL.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MARKETING', 'TRANSACTIONAL', 'ADMIN']
+              config:
+                where: "marketing_message_key <> -1"
+      - name: journey_stage
+        description: Flow rows, from the Stage_* tag; NULL on sends and untagged flows.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AWARENESS', 'CONSIDERATION', 'ACQUISITION', 'EXPANSION', 'RETENTION', 'LOYALTY']
+      - name: send_date_key
+        description: Send date in the Klaviyo account time zone (DIM_DATE); -1 when not sent. NULL on flow rows.
+      - name: is_ab_test
+        description: More than one variant (campaign message) on the send.
+      - name: is_internal_audience_only
+        description: Every included audience is on ref_internal_audience.
+      - name: is_test_send
+        description: >
+          Internal audiences only, or the name has the word test (not "a/b test") or an employee / internal send,
+          or an OVERRIDE_TEST override. An OVERRIDE_INCLUDE override clears it.
+      - name: exclude_from_reporting
+        description: A test send, or an override that drops a clone or resend. Certified views leave these out.
+        data_tests: [not_null]
+      - name: exclusion_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['TEST_NAME', 'INTERNAL_AUDIENCE', 'OVERRIDE_TEST', 'OVERRIDE_CLONE_OR_RESEND']
+
+  - name: dim_marketing_message_variant
+    description: >
+      DIM_MARKETING_MESSAGE_VARIANT -- one row per Klaviyo campaign message, the variant of a send (two on an A/B
+      send). Flow messages have no variant rows. The sender address is kept here only.
+    columns:
+      - name: marketing_message_variant_key
+        description: xxhash64(campaign message id). -1 Unknown.
+        data_tests: [is_valid_key]
+      - name: marketing_message_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key

@@ -1,0 +1,18 @@
+version: 2
+
+seeds:
+  - name: internal_audience
+    description: >
+      Klaviyo lists and segments that hold only internal recipients (DIM_CAMPAIGN spec v1.2, Section 7.6;
+      EDW-112). A send whose included audiences are all on this list is a test send. Audience ids are
+      case-sensitive. EDW-129 effective-dated shape.
+    config:
+      column_types:
+        platform_account: string
+        audience_id: string
+        internal_reason: string
+        audience_notes: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string

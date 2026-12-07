@@ -215,6 +215,26 @@ models:
                 values: [0, 1]
       - name: scd_change_reason
         description: Which tracked attributes changed from the prior version.
+      - name: campaign_key
+        description: >
+          Governed campaign (EDW-112) from bridge_campaign_platform; -1 when unresolved. Type 1, outside the change
+          hash, the same on every version.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('ref_campaign_register')
+                field: campaign_key
+              config:
+                where: "campaign_key <> -1"
+      - name: journey_stage
+        description: AWARENESS to LOYALTY from the flow's Stage_* tag (Type 1); NULL when untagged.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AWARENESS', 'CONSIDERATION', 'ACQUISITION', 'EXPANSION', 'RETENTION', 'LOYALTY']
+      - name: platform_account
+        description: Klaviyo account (REVOLUTION); NULL on the -1 member.
 
   - name: v_dim_marketing_flow_current
     description: Current version of each Klaviyo flow (dim_marketing_flow where is_current_row = 1), plus the -1 member.
@@ -262,6 +282,13 @@ models:
           - accepted_values:
               arguments:
                 values: ['list', 'segment']
+      - name: platform_account
+        description: Klaviyo account (REVOLUTION); NULL on the -1 member.
+      - name: is_internal_audience
+        description: >
+          On ref_internal_audience (EDW-112): the list or segment holds only internal recipients. A send to internal
+          audiences only is a test send on dim_marketing_message.
+        data_tests: [not_null]
 
   - name: dim_marketing_profile
     description: >

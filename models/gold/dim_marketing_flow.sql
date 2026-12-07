@@ -3,6 +3,9 @@
 -- Type 2 attributes and SCD2 controls from silver_snapshot_dim_marketing_flow, Type 1 attributes from the
 -- current silver_stage_dim_marketing_flow row (a flow that has left the source keeps them as last written).
 -- One row per flow version; is_current_row is the reporting filter, v_dim_marketing_flow_current the current view.
+-- campaign_key (bridge_campaign_platform), journey_stage (Stage_* tag) and platform_account are Type 1 (EDW-112,
+-- DIM_CAMPAIGN spec v1.2 Section 7.8): carried on every version, outside marketing_flow_change_hash, so they write
+-- no version.
 
 with flow_versions as (
 
@@ -19,6 +22,12 @@ with flow_versions as (
         , case when stg.marketing_flow_key is not null then stg.tag_names else snap_f.tag_names end                                 as tag_names
         , case when stg.marketing_flow_key is not null then stg.flow_created_datetime_utc else snap_f.flow_created_datetime_utc end as flow_created_datetime_utc
         , case when stg.marketing_flow_key is not null then stg.flow_updated_datetime_utc else snap_f.flow_updated_datetime_utc end as flow_updated_datetime_utc
+        , coalesce(bcp.campaign_key, {{ unknown_member_key() }})                                                                   as campaign_key
+        , array_min(filter(
+            transform(case when stg.marketing_flow_key is not null then stg.tag_names else snap_f.tag_names end,
+                      t -> case when startswith(lower(trim(t)), 'stage_') then upper(substr(trim(t), 7)) end),
+            x -> x in ('AWARENESS', 'CONSIDERATION', 'ACQUISITION', 'EXPANSION', 'RETENTION', 'LOYALTY')))                     as journey_stage
+        , 'REVOLUTION'                                                                                                             as platform_account
         , snap_f.effective_start_datetime
         , snap_f.effective_end_datetime
         , {{ scd2_version_number('snap_f.marketing_flow_key') }} as version_number
@@ -41,6 +50,11 @@ with flow_versions as (
     from {{ ref('silver_snapshot_dim_marketing_flow') }} snap_f
     left join {{ ref('silver_stage_dim_marketing_flow') }} stg
         on stg.marketing_flow_key = snap_f.marketing_flow_key
+    left join {{ ref('bridge_campaign_platform') }} bcp
+        on bcp.platform = 'KLAVIYO'
+        and bcp.platform_account = 'REVOLUTION'
+        and bcp.platform_object_type = 'FLOW'
+        and bcp.platform_object_id = snap_f.flow_id
 
     window w as (partition by snap_f.marketing_flow_key order by snap_f.effective_start_datetime)
 
@@ -61,6 +75,9 @@ reserved_members as (
         , cast(null as array<string>)                  as tag_names
         , cast(null as timestamp)                      as flow_created_datetime_utc
         , cast(null as timestamp)                      as flow_updated_datetime_utc
+        , cast({{ unknown_member_key() }} as bigint)   as campaign_key
+        , cast(null as string)                         as journey_stage
+        , cast(null as string)                         as platform_account
         , cast(null as timestamp)                      as effective_start_datetime
         , cast(null as timestamp)                      as effective_end_datetime
         , 1                                            as version_number

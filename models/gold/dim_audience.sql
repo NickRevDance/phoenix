@@ -68,6 +68,16 @@ tags as (
 
 ),
 
+internal_audience as (
+
+    -- EDW-112 (DIM_CAMPAIGN spec v1.2, Section 7.6): lists and segments holding only internal recipients
+    select ia.audience_id
+    from {{ ref('ref_internal_audience') }} ia
+    where ia.is_active_row = 1
+      and ia.platform_account = 'REVOLUTION'
+
+),
+
 final as (
 
     select
@@ -81,6 +91,8 @@ final as (
         , coalesce(m.member_count, 0)                                           as current_member_count
         , a.created                                                             as audience_created_datetime_utc
         , a.updated                                                             as audience_updated_datetime_utc
+        , 'REVOLUTION'                                                          as platform_account
+        , ia.audience_id is not null                                            as is_internal_audience
         , {{ audit_columns() }}
     from audience a
     left join members m
@@ -89,6 +101,8 @@ final as (
     left join tags tg
         on tg.audience_type = a.audience_type
         and tg.audience_id = a.audience_id
+    left join internal_audience ia
+        on ia.audience_id = a.audience_id
 
 ),
 
@@ -105,6 +119,8 @@ unknown_member as (
         , cast(null as bigint) as current_member_count
         , cast(null as timestamp) as audience_created_datetime_utc
         , cast(null as timestamp) as audience_updated_datetime_utc
+        , cast(null as string) as platform_account
+        , false as is_internal_audience
         , current_timestamp() as etl_insert_datetime
         , current_timestamp() as etl_update_datetime
 
