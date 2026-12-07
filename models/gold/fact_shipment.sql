@@ -5,12 +5,15 @@
     on_schema_change = 'sync_all_columns',
     merge_exclude_columns = ['etl_insert_datetime'],
     post_hook = [
-        "delete from {{ this }} where shipment_status = 'Created' and d365_load_line_rec_id not in (select ll.RECID from {{ ref('silver_d365_whs_load_line') }} ll where ll.INVALID = 0)"
+        "delete from {{ this }} where shipment_status = 'Created' and d365_load_line_rec_id not in (select ll.RECID from {{ ref('silver_d365_whs_load_line') }} ll inner join {{ ref('silver_d365_whs_shipment_table') }} s on s.SHIPMENTID = ll.SHIPMENTID where ll.INVALID = 0 and ll.INVENTTRANSTYPE = 0)"
     ]
 ) }}
 
 -- Accumulating snapshot: every run recomputes all lines and merges only new rows or rows whose row_hash moved.
 -- The post-hook drops open-shipment lines D365 has deleted or re-planned (shipped lines are never deleted).
+-- A line counts as re-planned when the recompute below would no longer produce it: the load line is invalid,
+-- or it has come off its shipment (D365 blanks WHSLoadLine.SHIPMENTID and keeps the line valid on the load).
+-- Dec 2026: seven lines taken off SH00709922 that way stayed behind and doubled shipment line numbers.
 
 with shipment as (
 
