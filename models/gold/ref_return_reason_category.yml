@@ -7,7 +7,7 @@ models:
       BI-maintained map of D365 SalesTable.RETURNREASONCODEID to a conformed
       return_reason_category, built straight from the return_reason_category
       seed (a classification, not history: no effective dating, no snapshot).
-      33 codes plus the blank-code row. Feeds return_reason_category on
+      34 codes plus the blank-code row. Feeds return_reason_category on
       FACT_ORDERS_RETURNS (EDW-58): a return row takes the category of its
       code, a blank code reads Other through the blank-code row, and a code
       with no row here lands in Other and shows on

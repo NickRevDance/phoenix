@@ -4,9 +4,10 @@ seeds:
   - name: return_reason_category
     description: >
       Business-maintained source of record for REF_RETURN_REASON_CATEGORY
-      (FACT_ORDERS_RETURNS spec 7.8, EDW-149). 33 D365 return reason codes
+      (FACT_ORDERS_RETURNS spec 7.8, EDW-149). 34 D365 return reason codes
       plus one blank-code row, each mapped to one of six categories (Customer
-      Service and Operations decision CS5, ratified 2026-09-25). A
+      Service and Operations decision CS5, ratified 2026-09-25; FY27 Fit
+      added 2026-12-08). A
       correction is a row edit here, not a rebuild. All columns loaded as
       string; ref_return_reason_category casts real types.
     config:
