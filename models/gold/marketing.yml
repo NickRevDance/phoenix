@@ -28,68 +28,32 @@ models:
       - name: is_conversion_metric
         description: True for the metric whose id is var klaviyo_conversion_metric_id.
 
-  - name: dim_campaign
-    description: >
-      One row per Klaviyo campaign: status, send channel and time, subject and sender (first message), included and
-      excluded audiences, and tags. A campaign with more than one message is an A/B test (is_ab_test). The audience
-      arrays are for display; join to dim_audience through bridge_campaign_audience.
-    data_tests:
-      - dbt_utils.expression_is_true:  # audience ids and names line up by position
-          arguments:
-            expression: "size(included_audience_names) = size(included_audience_ids) and size(excluded_audience_names) = size(excluded_audience_ids)"
-          config:
-            where: "campaign_id <> 'UNKNOWN'"
-    columns:
-      - name: source_system
-        description: Source system of the row ('Klaviyo'). Lets other marketing sources join this table later.
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: ['Klaviyo']
-      - name: campaign_key
-        description: xxhash64(campaign id).
-        data_tests: [not_null, unique]
-      - name: send_channel
-        description: Distinct campaign message channels, comma-joined (email, sms).
-      - name: send_datetime_utc
-        description: campaign.send_time, falling back to the earliest message send time.
-      - name: included_audience_ids
-        description: Ids of the lists and segments the campaign was sent to (campaign_list included), sorted by id.
-      - name: included_audience_names
-        description: >
-          Names matching included_audience_ids by position (same order, same length). NULL where the audience was
-          deleted in Klaviyo before the sync captured its name.
-      - name: excluded_audience_ids
-        description: Ids of the lists and segments excluded from the send, sorted by id.
-      - name: excluded_audience_names
-        description: Names matching excluded_audience_ids by position; NULL where the name is unknown.
-      - name: tag_names
-        description: Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday).
-
   - name: bridge_campaign_audience
     description: >
-      One row per Klaviyo campaign per list or segment it was sent to or excluded from (campaign_list). Join
-      dim_campaign to dim_audience through this table rather than pairing dim_campaign's audience arrays.
+      One row per Klaviyo send per list or segment it was sent to or excluded from (campaign_list). Join
+      dim_marketing_message to dim_audience through this table.
       Audiences deleted in Klaviyo before the sync captured them carry audience_key -1 (is_audience_known false).
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns:
-              - campaign_id
+              - klaviyo_campaign_id
               - audience_id
               - inclusion_type
     columns:
       - name: campaign_audience_key
         description: xxhash64(campaign id, list/segment id, inclusion type).
         data_tests: [not_null, unique]
-      - name: campaign_key
-        description: dim_campaign key.
+      - name: marketing_message_key
+        description: dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id) (EDW-112 PR 2; was campaign_key).
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('dim_campaign')
-                field: campaign_key
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
+      - name: klaviyo_campaign_id
+        description: Klaviyo campaign (send) id (was campaign_id).
       - name: audience_key
         description: dim_audience key; -1 when the audience no longer exists in Klaviyo.
         data_tests:
@@ -112,33 +76,36 @@ models:
 
   - name: bridge_campaign_recipient_audience
     description: >
-      One row per Klaviyo campaign per recipient per list/segment Klaviyo credited the recipient to on the send
-      (event property group_ids). Join any campaign event to its audiences on campaign_key + marketing_profile_key,
+      One row per Klaviyo send per recipient per list/segment Klaviyo credited the recipient to on the send
+      (event property group_ids). Join any campaign event to its audiences on marketing_message_key + marketing_profile_key,
       then to dim_audience on audience_key. A recipient in two audiences has two rows, so dedupe before counting
       recipients across audiences. Audiences deleted before the sync captured them carry audience_key -1; ones deleted later keep their key and show is_source_deleted_flag on dim_audience.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns:
-              - campaign_id
+              - klaviyo_campaign_id
               - profile_id
               - audience_id
     columns:
       - name: campaign_recipient_audience_key
         description: xxhash64(campaign id, profile id, list/segment id).
         data_tests: [not_null, unique]
-      - name: campaign_key
+      - name: marketing_message_key
         description: >
-          xxhash64(campaign id), the same key as fact_marketing_event.campaign_key. A campaign's events can land before
-          the campaign itself syncs, so the relationship test warns rather than fails (as on fact_marketing_event).
+          dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id), the same key as
+          fact_marketing_event.marketing_message_key (EDW-112 PR 2; was campaign_key). A send's events can land before
+          the send itself syncs, so the relationship test warns rather than fails (as on fact_marketing_event).
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('dim_campaign')
-                field: campaign_key
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
               config:
                 severity: warn
+      - name: klaviyo_campaign_id
+        description: Klaviyo campaign (send) id (was campaign_id).
       - name: marketing_profile_key
         description: dim_marketing_profile key.
         data_tests: [not_null]
@@ -164,7 +131,16 @@ models:
       - name: campaign_audience_performance_key
         description: xxhash64(campaign id, list/segment id, or 'NONE' when no audience was recorded).
         data_tests: [not_null, unique]
+      - name: marketing_message_key
+        description: dim_marketing_message key of the Klaviyo send (EDW-112 PR 2; was campaign_key).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
       - name: campaign_key
+        description: Governed campaign (dim_campaign) of the send; -1 when unresolved.
         data_tests:
           - not_null
           - relationships:
@@ -223,10 +199,8 @@ models:
           - not_null
           - relationships:
               arguments:
-                to: ref('ref_campaign_register')
+                to: ref('dim_campaign')
                 field: campaign_key
-              config:
-                where: "campaign_key <> -1"
       - name: journey_stage
         description: AWARENESS to LOYALTY from the flow's Stage_* tag (Type 1); NULL when untagged.
         data_tests:
@@ -368,17 +342,22 @@ models:
                 severity: warn
       - name: credited_message_type
         description: campaign or flow; NULL when the event has no sending or attributed message.
-      - name: campaign_key
-        description: xxhash64(campaign id) of the sending or attributed campaign; -1 when the event is not campaign-credited (flow events, site and order events).
+      - name: marketing_message_key
+        description: >
+          dim_marketing_message key of the sending or attributed message: xxhash64(Klaviyo campaign id) on
+          campaign-credited events, xxhash64(flow message id) on flow-credited ones, -1 when the event has no message
+          (EDW-112 PR 2; replaces campaign_key and marketing_flow_message_key, same values). The governed campaign is
+          reached through dim_marketing_message.campaign_key. Warns rather than fails: some events credit sends and
+          flow messages silver no longer holds.
         data_tests:
           - relationships:
               arguments:
-                to: ref('dim_campaign')
-                field: campaign_key
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
               config:
                 severity: warn
-      - name: marketing_flow_message_key
-        description: xxhash64(flow message id) of the sending or attributed flow message; -1 when the event is not flow-credited.
+      - name: klaviyo_campaign_id
+        description: Klaviyo campaign (send) id of the sending or attributed send (was campaign_id).
       - name: is_attributed_event
         description: True when the event is credited through Klaviyo attribution rather than being a message event itself.
       - name: conversion_value
@@ -409,8 +388,22 @@ models:
       - name: send_date_key
         description: dim_date key of send_date (UTC date of send_datetime_utc); -1 when the campaign has no send time.
         data_tests: [not_null]
-      - name: campaign_key
+      - name: marketing_message_key
+        description: dim_marketing_message key of the Klaviyo send (EDW-112 PR 2; was campaign_key).
         data_tests: [not_null, unique]
+      - name: campaign_key
+        description: Governed campaign (dim_campaign) of the send; -1 when unresolved.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: included_audience_names
+        description: >
+          Names of the lists and segments the send went to, sorted by audience id, from bridge_campaign_audience and
+          dim_audience; NULL in a slot whose audience has no name. Kept through the EDW-112 cutover; read audiences
+          through the bridge for anything new.
       - name: delivered
         description: recipients - bounces, i.e. Received events.
       - name: open_rate
@@ -434,6 +427,17 @@ models:
         data_tests: [not_null]
       - name: marketing_flow_performance_daily_key
         data_tests: [not_null, unique]
+      - name: marketing_message_key
+        description: dim_marketing_message key of the flow message, xxhash64(flow message id) (EDW-112 PR 2; was marketing_flow_message_key).
+        data_tests: [not_null]
+      - name: campaign_key
+        description: Governed campaign (dim_campaign) of the flow message; -1 when unresolved or the flow message is no longer in silver.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
 
   - name: fact_audience_size_daily
     description: >

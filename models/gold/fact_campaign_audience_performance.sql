@@ -15,7 +15,7 @@ event as (
 recipient_audience as (
 
     select
-          b.campaign_key
+          b.marketing_message_key
         , b.marketing_profile_key
         , b.audience_key
         , b.audience_id
@@ -31,7 +31,7 @@ event_audience as (
         , ra.audience_id
     from event e
     left join recipient_audience ra
-        on ra.campaign_key = e.campaign_key
+        on ra.marketing_message_key = e.marketing_message_key
         and ra.marketing_profile_key = e.marketing_profile_key
 
 ),
@@ -39,21 +39,23 @@ event_audience as (
 counts as (
 
     select
-          e.campaign_key
+          e.marketing_message_key
         , e.audience_key
         , e.audience_id
         , min(case when e.message_event_type = 'received' then e.event_date end)    as first_received_date
         , max(e.event_date)                                                          as last_event_date
         , {{ klaviyo_message_counts('e') }}
     from event_audience e
-    group by e.campaign_key, e.audience_key, e.audience_id
+    group by e.marketing_message_key, e.audience_key, e.audience_id
 
 ),
 
+-- the Klaviyo send and its governed campaign (EDW-112 PR 2: was the interim dim_campaign, same key values)
 campaign as (
 
-    select c.*
-    from {{ ref('dim_campaign') }} c
+    select m.*
+    from {{ ref('dim_marketing_message') }} m
+    where m.message_type = 'SEND'
 
 ),
 
@@ -67,11 +69,12 @@ audience as (
 final as (
 
     select
-          xxhash64(c.campaign_id, coalesce(m.audience_id, 'NONE'))              as campaign_audience_performance_key
+          xxhash64(c.klaviyo_campaign_id, coalesce(m.audience_id, 'NONE'))      as campaign_audience_performance_key
         , 'Klaviyo'                                                             as source_system
+        , c.marketing_message_key
         , c.campaign_key
-        , c.campaign_id
-        , c.campaign_name
+        , c.klaviyo_campaign_id
+        , c.message_name
         , c.send_channel
         , c.send_datetime_utc
         , cast(c.send_datetime_utc as date)                                     as send_date
@@ -106,7 +109,7 @@ final as (
         , {{ audit_columns() }}
     from campaign c
     inner join counts m
-        on m.campaign_key = c.campaign_key
+        on m.marketing_message_key = c.marketing_message_key
     left join audience a
         on a.audience_key = m.audience_key
         and m.audience_key <> {{ unknown_member_key() }}
