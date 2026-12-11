@@ -1352,3 +1352,117 @@ models:
       - name: etl_update_datetime
         data_type: timestamp
         description: "Row last updated."
+      - name: ai_dim_marketing_message
+    description: "Klaviyo messages: campaign sends (SEND) and flow messages (FLOW_MESSAGE), plus a -1 row, with the governed campaign_key each belongs to. Facts join on marketing_message_key. Same as gold dim_marketing_message; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_message_key
+        data_type: bigint
+        description: "xxhash64(Klaviyo campaign id) on sends, xxhash64(flow message id) on flow messages; -1 Unknown. Same values as the old campaign_key and marketing_flow_message_key."
+      - name: source_system
+        data_type: string
+        description: "Always 'Klaviyo'."
+      - name: message_type
+        data_type: string
+        description: "SEND (a Klaviyo campaign send) or FLOW_MESSAGE."
+      - name: platform_account
+        data_type: string
+        description: "Klaviyo account (REVOLUTION)."
+      - name: klaviyo_campaign_id
+        data_type: string
+        description: "Klaviyo campaign (send) id; NULL on flow rows."
+      - name: flow_message_id
+        data_type: string
+        description: "Klaviyo flow message id; NULL on sends."
+      - name: flow_action_id
+        data_type: string
+        description: "Klaviyo flow action id; NULL on sends."
+      - name: marketing_flow_key
+        data_type: bigint
+        description: "dim_marketing_flow key; flow rows only."
+      - name: flow_id
+        data_type: string
+        description: "Klaviyo flow id; flow rows only."
+      - name: campaign_key
+        data_type: bigint
+        description: "Governed campaign (dim_campaign) the message belongs to; -1 when unresolved."
+      - name: message_name
+        data_type: string
+        description: "Send or flow message name."
+      - name: message_status
+        data_type: string
+        description: "Klaviyo status of the send or flow message."
+      - name: message_purpose
+        data_type: string
+        description: "MARKETING, TRANSACTIONAL or ADMIN from the message's tags (the flow's tags on flow messages)."
+      - name: journey_stage
+        data_type: string
+        description: "Flow rows, from the Stage_* tag; NULL on sends and untagged flows."
+      - name: send_channel
+        data_type: string
+        description: "email or sms."
+      - name: is_archived
+        data_type: boolean
+        description: "Is archived."
+      - name: variant_count
+        data_type: bigint
+        description: "Variants (campaign messages) on the send."
+      - name: is_ab_test
+        data_type: boolean
+        description: "More than one variant on the send."
+      - name: subject_line
+        data_type: string
+        description: "Subject line."
+      - name: preview_text
+        data_type: string
+        description: "Preview text."
+      - name: from_label
+        data_type: string
+        description: "From label."
+      - name: send_datetime_utc
+        data_type: timestamp
+        description: "Send time (UTC); NULL on flow rows."
+      - name: send_date_key
+        data_type: int
+        description: "Send date in the Klaviyo account time zone (dim_date); -1 when not sent; NULL on flow rows."
+      - name: scheduled_datetime_utc
+        data_type: timestamp
+        description: "Scheduled send time (UTC)."
+      - name: send_strategy_method
+        data_type: string
+        description: "Klaviyo send strategy."
+      - name: is_smart_sending
+        data_type: boolean
+        description: "Smart sending on."
+      - name: is_utm_tracking_added
+        data_type: boolean
+        description: "UTM tracking on."
+      - name: tag_names
+        data_type: array<string>
+        description: "Klaviyo tag names."
+      - name: is_test_send
+        data_type: boolean
+        description: "Test send: internal audiences only, a test or internal name, or a test override."
+      - name: is_internal_audience_only
+        data_type: boolean
+        description: "Every included audience is an internal list (ref_internal_audience)."
+      - name: exclude_from_reporting
+        data_type: boolean
+        description: "Test send, or an override that drops a clone or resend; leave these out of reporting."
+      - name: exclusion_reason
+        data_type: string
+        description: "Why the message is excluded from reporting."
+      - name: message_created_datetime_utc
+        data_type: timestamp
+        description: "Created in Klaviyo (UTC)."
+      - name: message_updated_datetime_utc
+        data_type: timestamp
+        description: "Last updated in Klaviyo (UTC)."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row written."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row last updated."
