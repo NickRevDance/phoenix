@@ -1352,7 +1352,7 @@ models:
       - name: etl_update_datetime
         data_type: timestamp
         description: "Row last updated."
-      - name: ai_dim_marketing_message
+  - name: ai_dim_marketing_message
     description: "Klaviyo messages: campaign sends (SEND) and flow messages (FLOW_MESSAGE), plus a -1 row, with the governed campaign_key each belongs to. Facts join on marketing_message_key. Same as gold dim_marketing_message; contract enforced."
     config:
       contract:
