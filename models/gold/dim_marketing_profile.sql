@@ -70,20 +70,15 @@ final as (
         , 'Klaviyo'                                                             as source_system
         , p.id                                                                  as profile_id
         , coalesce(rc.customer_key, cast({{ unknown_member_key() }} as bigint)) as customer_key
-        , p.email
+        , case when nullif(trim(p.email), '') is not null then sha2(lower(trim(p.email)), 256) end as email_hash
         , substring_index(p.email, '@', -1)                                     as email_domain
-        , p.phone_number
         , p.external_id
         , p.custom_customer_code                                                as customer_code
         , p.custom_studio_id                                                    as studio_id
-        , p.first_name
-        , p.last_name
         , p.organization
         , p.custom_org_type                                                     as organization_type
-        , p.city
         , p.region
         , nullif(trim(regexp_replace(p.country, '"', '')), '')                  as country
-        , p.zip
         , p.timezone
         , p.custom_customer_group                                               as customer_group
         , p.custom_big_commerce_customer_group                                  as bigcommerce_customer_group
@@ -140,20 +135,15 @@ unknown_member as (
         , 'Klaviyo' as source_system
         , 'UNKNOWN' as profile_id
         , cast({{ unknown_member_key() }} as bigint) as customer_key
-        , cast(null as string) as email
+        , cast(null as string) as email_hash
         , cast(null as string) as email_domain
-        , cast(null as string) as phone_number
         , cast(null as string) as external_id
         , cast(null as string) as customer_code
         , cast(null as string) as studio_id
-        , cast(null as string) as first_name
-        , cast(null as string) as last_name
         , cast(null as string) as organization
         , cast(null as string) as organization_type
-        , cast(null as string) as city
         , cast(null as string) as region
         , cast(null as string) as country
-        , cast(null as string) as zip
         , cast(null as string) as timezone
         , cast(null as string) as customer_group
         , cast(null as string) as bigcommerce_customer_group

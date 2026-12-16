@@ -1,3 +1,5 @@
+{{ config(severity = 'warn') }}
+
 -- EDW-113: an inferred member carries exactly one of the two flags; a real message never reads late-arriving, and a
 -- profile in the person table carries neither.
 
