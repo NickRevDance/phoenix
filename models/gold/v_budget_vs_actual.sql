@@ -5,6 +5,14 @@
 -- actuals summed over every channel on sales_channel_key 0. Actual-only summary classes are kept so
 -- actuals tie to the sales view. Actuals are NULL for months that have not started and 0 where a
 -- started month has no sales.
+-- EDW-217 (FACT_BUDGET_SALES spec v1.2, December 2026): the Finance budget class "2Die4 DTC" is the
+-- class of one D365 item, 2Die4 Custom (custom, made-to-order pieces). That item is not in DIM_PRODUCT
+-- (DIM_PRODUCT Open Decision 13), so its sales read the Reserved class. Until it is, actuals on the
+-- DTC_CUSTOM channel (D365 origin DTCcustom, which sells that item) are moved onto the class here.
+-- A move, not a copy: the lines leave the class they had, so class totals still add to the grand total
+-- and the view still ties to the sales view. Their product_group is left NULL, as on the budget line.
+-- Known difference: the item's few call center lines stay where they are. The DTC_US storefront
+-- channel is not moved: its products carry their own classes.
 
 with version_scope as (
 
@@ -56,9 +64,9 @@ actual_channel as (
     select
 
           date_trunc('MONTH', s.invoice_date) as month_date
-        , coalesce(s.summary_class, 'Unknown') as summary_class
+        , case when s.channel_code = 'DTC_CUSTOM' then '2Die4 DTC' else coalesce(s.summary_class, 'Unknown') end as summary_class  -- EDW-217
         , s.sales_channel_key
-        , max(s.product_group) as product_group
+        , max(case when s.channel_code = 'DTC_CUSTOM' then cast(null as string) else s.product_group end) as product_group  -- EDW-217
         , sum(s.net_sales_amount_usd) as actual_net_sales
         , sum(s.net_sales_amount_usd_with_moving_avg_cost) as actual_net_sales_with_cost
         , sum(s.gross_margin_moving_avg_amount_usd) as actual_gross_margin
@@ -67,7 +75,7 @@ actual_channel as (
     from {{ ref('v_metrics_sales_daily') }} s
     group by
           date_trunc('MONTH', s.invoice_date)
-        , coalesce(s.summary_class, 'Unknown')
+        , case when s.channel_code = 'DTC_CUSTOM' then '2Die4 DTC' else coalesce(s.summary_class, 'Unknown') end
         , s.sales_channel_key
 
 ),

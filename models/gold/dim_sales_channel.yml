@@ -5,7 +5,11 @@ models:
     description: >
       DIM_SALES_CHANNEL -- conformed sales channel dimension (Type 1,
       seed-based). Rebuilt to spec v1.1 (EDW-77, 2026-09-14). See
-      README.md for build status and open decisions.
+      README.md for build status and open decisions. Spec v1.3 (EDW-217,
+      Dec 2026): two DTC channels (channel_type DTC) and the business_channel
+      column. DTC_US is the 2Die4 Direct to Consumer storefront (D365 origin
+      2Die4-US); DTC_CUSTOM is custom, made-to-order 2Die4 orders keyed in
+      D365 (D365 origin DTCcustom, moved from BC_US).
     columns:
       - name: sales_channel_key
         tests:
@@ -18,11 +22,23 @@ models:
               field: channel_code
               where: "channel_status = 'Active' and channel_code not in ('B2B_DIRECT', 'INTERNAL', 'UNKNOWN', 'NO_SALES_CHANNEL')"
               config:
-                severity: error  # promoted 2026-09-16: REF_SALES_ORIGIN_MAP v1.1 (EDW-16) now maps NIMBLY_S2C/NIMBLY_S2S to their own channel rows and BC_TT is Planned -- both gaps that kept this at warn are closed. EDW-197 (Nov 30 2026): BC_TT is Active, covered by the derived BigComTT crosswalk row.
+                severity: error  # promoted 2026-09-16: REF_SALES_ORIGIN_MAP v1.1 (EDW-16) now maps NIMBLY_S2C/NIMBLY_S2S to their own channel rows and BC_TT is Planned -- both gaps that kept this at warn are closed. EDW-197 (Nov 30 2026): BC_TT is Active, covered by the derived BigComTT crosswalk row. EDW-217 (Dec 2026): DTC_US and DTC_CUSTOM are Active, covered by the 2Die4-US and DTCcustom crosswalk rows.
+      - name: business_channel
+        description: Who the channel sells to -- B2B, DTC, Internal, or Reserved on the two reserved members. Seed column (sales_channel.csv), Type 1. The top-level channel grouping; channel_type says how the order arrived. A NULL means a seed row was added without it.
+        tests:
+          - not_null:
+              config:
+                severity: warn  # EDW-217: at warn so a seed row added without the column does not stop the run
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC', 'Internal', 'Reserved']
+              config:
+                severity: warn
       - name: channel_type
+        description: How the order arrived, derived from the channel_code prefix -- Ecommerce (BC_), Call Center (CALL_), B2B Direct (NIMBLY_, B2B_), DTC (DTC_), Internal, Reserved.
         tests:
           - accepted_values:
-              values: ['Ecommerce', 'Call Center', 'B2B Direct', 'Internal', 'Reserved']
+              values: ['Ecommerce', 'Call Center', 'B2B Direct', 'DTC', 'Internal', 'Reserved']
       - name: channel_status
         tests:
           - accepted_values:

@@ -9,6 +9,7 @@ Art Stone,Costume,Costume,Art Stone Costumes,BI (Chris Mathis),2026-09-15,NEEDS 
 Art Stone,Costume,Accessories,Art Stone Costumes,BI (Chris Mathis),2026-09-15,NEEDS BI CONFIRMATION -- 44 rows; rolled into Art Stone Costumes not Bags & Accessories so the brand total ties to 2076
 2 - DIE - 4,Convention Wear,The Cut,Conventionwear,BI (Chris Mathis),2026-10-02,Aligned to the Loyalty report category view Oct 2 2026 (was 2Die4 DTC) -- reports under Dancewear > Convention Wear; 459 current DIM_PRODUCT rows
 2 - DIE - 4,Convention Wear,Bodywear,Conventionwear,BI (Chris Mathis),2026-10-02,Aligned to the Loyalty report category view Oct 2 2026 (was 2Die4 DTC) -- reports under Dancewear > Convention Wear; 63 current DIM_PRODUCT rows
+2 - DIE - 4,Convention Wear,Evergreen,Conventionwear,BI (Chris Mathis),2026-12-10,Ruled Dec 10 2026 (EDW-217): follows the other 2-DIE-4 Convention Wear sub groups -- reports under Dancewear > Convention Wear; 198 current DIM_PRODUCT rows
 2 - DIE - 4 x Tenth House,Costume,Costume,2Die4 Costume,BI (Chris Mathis),2026-09-15,NEEDS BI CONFIRMATION -- 1084 current DIM_PRODUCT rows
 Label Lab,Convention Wear,Bodywear,Revolution Apparel,BI (Chris Mathis),2026-10-02,Aligned to the Loyalty report category view Oct 2 2026 (was Conventionwear) -- reports under Revolution Apparel; 51 current DIM_PRODUCT rows
 Revolution,Dancewear,Studio Resources,Bags & Accessories,BI (Chris Mathis),2026-10-02,Aligned to the Loyalty report category view Oct 2 2026 (was unmapped) -- reports under Dancewear > Bags and Accessories; 71 current DIM_PRODUCT rows
