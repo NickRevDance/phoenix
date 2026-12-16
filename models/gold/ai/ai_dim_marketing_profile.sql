@@ -1,24 +1,26 @@
 {{ config(alias = 'dim_marketing_profile') }}
 
+-- gold carries a hashed email and no name, phone, city or zip (EDW-113), so this view reads those from silver
+
 select
       g.marketing_profile_key
     , g.source_system
     , g.profile_id
     , g.customer_key
-    , g.email
+    , p.email
     , g.email_domain
-    , g.phone_number
+    , p.phone_number
     , g.external_id
     , g.customer_code
     , g.studio_id
-    , g.first_name
-    , g.last_name
+    , p.first_name
+    , p.last_name
     , g.organization
     , g.organization_type
-    , g.city
+    , p.city
     , g.region
     , g.country
-    , g.zip
+    , p.zip
     , g.timezone
     , g.customer_group
     , g.bigcommerce_customer_group
@@ -55,3 +57,5 @@ select
     , g.etl_insert_datetime
     , g.etl_update_datetime
 from {{ ref('dim_marketing_profile') }} as g
+left join {{ ref('silver_klaviyo_person') }} as p
+    on p.id = g.profile_id

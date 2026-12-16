@@ -62,5 +62,10 @@ selectors:
                   value: dim_promotion
                 - method: fqn
                   value: v_dim_promotion_current
+                # D365 order and invoice facts behind the flow cohort table, built by Prod Daily only
+                - method: fqn
+                  value: fact_orders_returns
+                - method: fqn
+                  value: fact_sales_invoice
         - method: path
           value: models/gold/ai

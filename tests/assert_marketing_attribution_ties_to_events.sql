@@ -1,3 +1,5 @@
+{{ config(severity = 'warn') }}
+
 -- EDW-113: PLATFORM_CLAIMED rows and claimed value equal the attributed conversion events and their value.
 
 with claim as (

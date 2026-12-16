@@ -333,7 +333,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_dim_marketing_profile
-    description: "Klaviyo profiles with consent, suppression, predictive attributes and the resolved customer_key, plus a -1 row. Same as gold dim_marketing_profile; contract enforced."
+    description: "Klaviyo profiles with consent, suppression, predictive attributes and the resolved customer_key, plus a -1 row. Gold dim_marketing_profile plus the contact fields (email, phone, name, city, zip) from silver; contract enforced."
     config:
       contract:
         enforced: true
@@ -981,7 +981,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_fact_marketing_flow_cohort_conversion
-    description: "Klaviyo flow cohorts by month with 90/180-day BigCommerce conversion. Same as gold fact_marketing_flow_cohort_conversion; contract enforced."
+    description: "Klaviyo flow cohorts by month with 90/180-day conversion on D365 orders, matched through the identity bridge. Same as gold fact_marketing_flow_cohort_conversion; contract enforced."
     config:
       contract:
         enforced: true
@@ -1012,10 +1012,10 @@ models:
         description: "Received events (Klaviyo recipients)."
       - name: converted_90d
         data_type: bigint
-        description: "Recipients with a BigCommerce sale order within 90 days."
+        description: "Recipients whose resolved customer placed a D365 order within 90 days that has since been invoiced."
       - name: converted_180d
         data_type: bigint
-        description: "Recipients with a BigCommerce sale order within 180 days."
+        description: "Recipients whose resolved customer placed a D365 order within 180 days that has since been invoiced."
       - name: conversion_rate_90d
         data_type: decimal(18,6)
         description: "converted_90d / recipients."
@@ -1024,10 +1024,10 @@ models:
         description: "converted_180d / recipients."
       - name: revenue_90d_usd
         data_type: decimal(38,6)
-        description: "BigCommerce net sales within 90 days, USD."
+        description: "Invoiced net sales on those orders within 90 days, USD."
       - name: revenue_180d_usd
         data_type: decimal(38,6)
-        description: "BigCommerce net sales within 180 days, USD."
+        description: "Invoiced net sales on those orders within 180 days, USD."
       - name: is_complete_90d
         data_type: boolean
         description: "The 90-day window has closed."

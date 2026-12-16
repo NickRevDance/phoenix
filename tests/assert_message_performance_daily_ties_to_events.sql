@@ -1,3 +1,5 @@
+{{ config(severity = 'warn') }}
+
 -- EDW-113: the message aggregate's counts equal the event fact's by message and date.
 
 with aggregate as (

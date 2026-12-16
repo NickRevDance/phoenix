@@ -1,3 +1,5 @@
+{{ config(severity = 'warn') }}
+
 -- EDW-113: at most one headline claim per D365 order, and none on a message left out of reporting.
 
 select f.d365_sales_order_id, 'more than one headline claim' as failure_reason

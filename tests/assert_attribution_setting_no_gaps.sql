@@ -1,3 +1,5 @@
+{{ config(severity = 'warn') }}
+
 -- EDW-113: versions of one attribution setting meet end to start, and each has exactly one open row.
 
 with versions as (

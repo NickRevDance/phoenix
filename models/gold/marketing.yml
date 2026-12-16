@@ -283,9 +283,10 @@ models:
 
   - name: dim_marketing_profile
     description: >
-      One row per Klaviyo profile: identity and join keys (email, external_id = BigCommerce customer id,
+      One row per Klaviyo profile: identity and join keys (email_hash, external_id = BigCommerce customer id,
       customer_code = D365 customer account), email and SMS consent, suppression, list/segment counts and
-      Klaviyo predictive analytics. Email is the cross-stack join key to BigCommerce and Salesforce.
+      Klaviyo predictive analytics. Holds no contact data (EDW-113): email_hash joins dim_customer; name, phone, city and zip
+      stay in silver.
     columns:
       - name: customer_key
         description: dim_customer key of the governed customer the profile resolves to in bridge_customer_identity (current Klaviyo Profile row; studio id, then email); -1 when unresolved and on the -1 member.
@@ -310,8 +311,8 @@ models:
       - name: marketing_profile_key
         description: xxhash64(profile id).
         data_tests: [not_null, unique]
-      - name: email
-        description: Lower-cased and trimmed in silver.
+      - name: email_hash
+        description: sha2-256 of the lower-cased, trimmed email, the dim_customer rule; NULL when blank.
       - name: email_domain
         description: Part of email after the @.
       - name: customer_code
@@ -524,7 +525,12 @@ models:
   - name: fact_marketing_flow_cohort_conversion
     description: >
       One row per flow and monthly cohort (month of the profile's first message from the flow): recipients and the
-      share who placed a BigCommerce sale order (joined by email) within 90 and 180 days, with that revenue in USD.
+      share whose customer placed a D365 order within 90 and 180 days (order date), with invoiced net sales on those
+      orders in USD. Recipients reach the customer through the identity bridge, so one that does not resolve can't
+      convert: read the rates beside resolved_recipients / recipients and resolved_receipts / receipts. An order
+      counts once it has an invoiced sale line with a positive quantity, not a return, replacement or intercompany (the
+      FACT_CUSTOMER_PERIOD purchase rule), so an open order counts when it is first invoiced.
+      An order counts in every flow and cohort it follows: never sum conversions or revenue across rows.
       is_complete_90d / is_complete_180d flag cohorts whose window has fully elapsed.
     columns:
       - name: source_system
@@ -537,3 +543,12 @@ models:
         description: Always 'Klaviyo'. NULL on dev snapshot rows written before the column existed (the table never full-refreshes).
       - name: marketing_flow_cohort_key
         data_tests: [not_null, unique]
+      - name: platform_account
+        description: Klaviyo account (REVOLUTION).
+        data_tests: [not_null]
+      - name: resolved_recipients
+        description: Recipients whose profile resolves to a D365 customer.
+      - name: receipts
+        description: Messages received by the cohort in its month.
+      - name: resolved_receipts
+        description: Receipts by resolved recipients.

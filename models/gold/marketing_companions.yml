@@ -1,0 +1,171 @@
+version: 2
+
+# EDW-113 PR B (FACT_MARKETING_TOUCH spec v1.2, 9.4 to 9.6): audience membership, subscription changes, consent snapshot.
+
+models:
+  - name: bridge_audience_member
+    description: >
+      Current members of every Klaviyo list and segment, one row per audience and profile, rebuilt nightly. Klaviyo
+      holds current members only, so movement over time is net size by day in fact_audience_size_daily.
+    columns:
+      - name: audience_member_key
+        description: xxhash64(audience id, profile id).
+        data_tests:
+          - is_valid_key
+      - name: audience_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_audience')
+                field: audience_key
+      - name: marketing_profile_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_profile')
+                field: marketing_profile_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: audience_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['list', 'segment']
+      - name: joined_datetime_utc
+        description: Lists only; NULL on segments.
+
+  - name: fact_subscription_change
+    description: >
+      One row per Klaviyo consent, suppression or list membership event, from mid-2021, rebuilt nightly. Filter
+      change_scope: LIST is membership, CHANNEL is consent and suppression.
+    columns:
+      - name: subscription_change_key
+        description: xxhash64(event id).
+        data_tests:
+          - is_valid_key
+      - name: marketing_profile_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_profile')
+                field: marketing_profile_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: marketing_channel_key
+        description: -1 on LIST scope.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+      - name: change_scope
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CHANNEL', 'LIST']
+      - name: change_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['SUBSCRIBED', 'UNSUBSCRIBED', 'SUPPRESSED', 'UNSUPPRESSED', 'PREFERENCES_UPDATED']
+      - name: change_reason
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['USER', 'MANUAL', 'BOUNCE', 'INVALID_EMAIL', 'SPAM_COMPLAINT']
+      - name: consent_purpose
+        description: NULL on LIST scope.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MARKETING', 'TRANSACTIONAL']
+      - name: audience_key
+        description: The list on LIST scope; -1 otherwise.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_audience')
+                field: audience_key
+      - name: marketing_message_key
+        description: The message an unsubscribe or complaint credits; -1 otherwise.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
+      - name: event_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
+  - name: fact_consent_count_daily
+    description: >
+      Profiles by account, channel, consent status and country group per day, forward only from the first build
+      (full_refresh disabled). EMAIL counts profiles with an email, SMS those with a phone number. snapshot_date is the
+      Central day that just closed. Sum over status and country; never over days.
+    columns:
+      - name: consent_count_daily_key
+        description: xxhash64(account, channel key, status, country group, snapshot date).
+        data_tests:
+          - is_valid_key
+      - name: marketing_channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+      - name: consent_status
+        description: MARKETABLE as Klaviyo states it; SUPPRESSED is suppressed, opted out, or subscribed but not reachable; NOT_SUBSCRIBED never subscribed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MARKETABLE', 'SUPPRESSED', 'NOT_SUBSCRIBED']
+      - name: country_group
+        description: From the profile's country; US includes the territories (Puerto Rico, Guam, US Virgin Islands, American Samoa, Northern Mariana Islands); OTHER when blank or unrecognized.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['US', 'CA', 'OTHER']
+      - name: snapshot_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: profile_count
+        data_tests:
+          - not_null
+      - name: resolved_customer_profile_count
+        description: Of profile_count, those that resolve to a D365 customer.
+        data_tests:
+          - not_null
