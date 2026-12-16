@@ -57,13 +57,28 @@ campaign_window as (
 
 ),
 
+-- the registration metrics start partway through the history, so an event that ended before them has no source
+registration_source as (
+
+    select min(s.activity_date)                                                 as first_registration_date
+    from scorecard s
+    where s.registrations + s.vendor_registrations > 0
+
+),
+
 campaign as (
 
     select
           c.*
         , w.attribution_window_days
         , date_add(c.reporting_end_date, w.attribution_window_days)             as attribution_close_date
+        , case
+            when c.campaign_type <> 'EVENT' then 'NOT_APPLICABLE'
+            when c.initiative_code = 'ENERGIZE' and c.reporting_end_date >= rs.first_registration_date then 'AVAILABLE'
+            else 'NOT_AVAILABLE'
+          end                                                                   as registrations_status
     from {{ ref('v_dim_campaign_current') }} c
+    cross join registration_source rs
     left join campaign_window w
         on w.campaign_key = c.campaign_key
     where not c.is_always_on
@@ -190,15 +205,11 @@ select
     , {{ amount('coalesce(m.' ~ m ~ ', 0)') }}                                  as {{ m }}
     {%- endfor %}
 
-    -- Event outcomes: only Energize has a registration source
+    -- Event outcomes: only Energize has a registration source, from December 2025
     {%- for m in registration_columns %}
-    , case when c.initiative_code = 'ENERGIZE' then coalesce(r.{{ m }}, 0) end  as {{ m }}
+    , case when c.registrations_status = 'AVAILABLE' then coalesce(r.{{ m }}, 0) end as {{ m }}
     {%- endfor %}
-    , case
-        when c.initiative_code = 'ENERGIZE' then 'AVAILABLE'
-        when c.campaign_type = 'EVENT' then 'NOT_AVAILABLE'
-        else 'NOT_APPLICABLE'
-      end                                                                       as registrations_status
+    , c.registrations_status
     , cast(null as bigint)                                                      as attendance_count
     , case when c.campaign_type = 'EVENT' then 'NOT_AVAILABLE' else 'NOT_APPLICABLE' end as attendance_status
 

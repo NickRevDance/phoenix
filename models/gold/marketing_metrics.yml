@@ -239,7 +239,7 @@ models:
           - not_null
       - name: registrations_status
         description: >
-          AVAILABLE on Energize; NOT_AVAILABLE on other events.
+          AVAILABLE on Energize events that ended after Klaviyo's registration metrics began (December 2025); NOT_AVAILABLE on earlier ones and on other events.
         data_tests:
           - not_null
           - accepted_values:
