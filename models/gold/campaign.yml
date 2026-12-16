@@ -408,8 +408,19 @@ models:
           - accepted_values:
               arguments:
                 values: ['Wholesale All', 'DSO Members', 'Wholesale Non-DSO', 'Parents and Dancers', 'Lapsed', 'New Customers', 'Segment', 'All', 'NOT_SET']
+      - name: reporting_end_date
+        description: Register end_date, else June 30 of the campaign's fiscal_year. NULL on always-on programs and the reserved members.
+        data_tests:
+          - not_null:
+              config:
+                where: "campaign_key not in (0, -1) and not is_always_on"
+      - name: reporting_end_date_key
+        description: DIM_DATE key of reporting_end_date; -1 when NULL.
+        data_tests: [not_null]
       - name: campaign_status
-        description: PLANNED, ACTIVE, COMPLETED or CANCELLED from the dates as of the build date, unless the register overrides it.
+        description: >
+          PLANNED, ACTIVE, COMPLETED or CANCELLED from the dates as of the build date, unless the register overrides it.
+          COMPLETED once reporting_end_date has passed.
         data_tests:
           - accepted_values:
               arguments:
