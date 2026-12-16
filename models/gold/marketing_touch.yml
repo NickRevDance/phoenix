@@ -1,0 +1,423 @@
+version: 2
+
+# EDW-113 PR A (FACT_MARKETING_TOUCH spec v1.2): seeds' ref models, the channel dimension, the touch view, the message
+# aggregate and the attribution object.
+
+models:
+  - name: ref_attribution_setting
+    description: >
+      Klaviyo attribution settings per account, effective-dated in Central dates: [effective_from_date, effective_to_date), open rows end 9999-12-31. A claim reads the row in force on its conversion event's date.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['platform', 'platform_account', 'setting_name', 'marketing_channel_code', 'interaction_type', 'effective_from_date']
+      - no_overlapping_effective_periods:
+          name: ref_attribution_setting_no_overlapping_effective_periods
+          arguments:
+            partition_by: ["platform", "platform_account", "setting_name", "marketing_channel_code", "interaction_type"]
+    columns:
+      - name: setting_name
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['ATTRIBUTION_WINDOW_DAYS', 'TRANSACTIONAL_CREDITED', 'MACHINE_OPEN_CREDITED', 'BOT_CLICK_CREDITED', 'CONVERSION_METRIC_ID']
+      - name: marketing_channel_code
+        description: >
+          EMAIL on the windows; ALL otherwise.
+        data_tests:
+          - not_null
+      - name: interaction_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['OPEN', 'CLICK', 'ALL']
+      - name: setting_value
+        data_tests:
+          - not_null
+
+  - name: ref_marketing_event_category
+    description: >
+      Category, owning spec, channel and message event type of each Klaviyo metric. integration_name is NULL where the row holds for any integration.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['platform', 'metric_name', 'integration_name', 'effective_from_date']
+      - dbt_utils.expression_is_true:
+          name: ref_marketing_event_category_message_rows_typed
+          arguments:
+            expression: "(event_category = 'MESSAGE') = (message_event_type is not null)"
+    columns:
+      - name: metric_name
+        data_tests:
+          - not_null
+      - name: event_category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MESSAGE', 'ORDER', 'SUBSCRIPTION', 'EVENT_REGISTRATION', 'ONSITE', 'ACCOUNT', 'LOYALTY', 'LEGACY', 'OTHER']
+      - name: message_event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['received', 'opened', 'clicked', 'bounced', 'failed', 'skipped', 'unsubscribed', 'spam_complaint', 'unsubscribe_link_click', 'relayed', 'inbound', 'auto_response']
+      - name: marketing_channel_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_code
+
+  - name: dim_marketing_channel
+    description: >
+      Marketing outreach channel (seed marketing_channel), one row per channel plus -1 Unknown. Not dim_sales_channel, which is where an order was placed.
+    columns:
+      - name: marketing_channel_key
+        description: >
+          xxhash64(marketing_channel_code); -1 Unknown.
+        data_tests:
+          - is_valid_key
+      - name: marketing_channel_code
+        data_tests:
+          - not_null
+      - name: channel_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['OWNED', 'PAID', 'EARNED', 'EVENT']
+              config:
+                where: "marketing_channel_key <> -1"
+      - name: is_paid
+        data_tests:
+          - not_null
+
+  - name: v_fact_marketing_touch
+    description: >
+      One row per person, message and event: the MESSAGE metrics and the conversion metric (touch_type CONVERSION). No contact data. Not a Power BI target.
+    columns:
+      - name: marketing_event_key
+        description: >
+          fact_marketing_event's key.
+      - name: touch_type
+        description: >
+          MESSAGE_EVENT or CONVERSION.
+      - name: campaign_key
+        description: >
+          Governed campaign, through dim_marketing_message at read time.
+      - name: customer_key
+        description: >
+          The profile's resolved customer; on a conversion, the D365 order's customer. -1 when unresolved.
+      - name: is_human_interaction
+        description: >
+          An open that is not a machine open, or a click that carries neither flag.
+      - name: clicked_url_normalized
+        description: >
+          Lower-cased host and path of the clicked link, no query string or fragment.
+      - name: klaviyo_claimed_value
+        description: >
+          Klaviyo's value on the conversion, no currency. Not revenue.
+
+  - name: fact_message_performance_daily
+    description: >
+      Message x variant x event date, all Klaviyo history, rebuilt nightly. *_unique_daily counts distinct profiles that day (not additive over days); *_unique_first counts a profile on its first day for the message (additive over days and variants). Neither adds up across messages. klaviyo_claimed_* is Klaviyo's claim, not revenue.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['marketing_message_key', 'marketing_message_variant_key', 'event_date']
+      - dbt_utils.expression_is_true:
+          name: fact_message_performance_daily_unique_first_within_events
+          arguments:
+            expression: "opens_unique_first <= opens_unique_daily and human_opens_unique_daily <= opens_unique_daily and human_clicks_unique_daily <= clicks_unique_daily"
+    columns:
+      - name: message_performance_daily_key
+        description: >
+          xxhash64(message key, variant key, event date).
+        data_tests:
+          - is_valid_key
+      - name: marketing_message_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
+      - name: marketing_message_variant_key
+        description: >
+          Splits A/B sends only. -1 on flow messages and where no variation is named.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message_variant')
+                field: marketing_message_variant_key
+      - name: campaign_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: marketing_channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+      - name: event_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: message_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SEND', 'FLOW_MESSAGE']
+      - name: recipients
+        description: >
+          Email: received plus bounced. SMS: relayed (the send).
+        data_tests:
+          - not_null
+      - name: human_clicks
+        description: >
+          Clicks with neither the bot nor the machine flag.
+      - name: unsubscribe_link_clicks
+        description: >
+          Clicked email to unsubscribe. Never part of clicks.
+      - name: non_bot_clicks_unique_daily
+        description: >
+          Clickers less bot clicks only, the interim human click rule. Feeds the compatibility views and retires with them.
+      - name: non_bot_clicks_unique_first
+        description: >
+          As non_bot_clicks_unique_daily, first-day family.
+      - name: klaviyo_claimed_conversions
+        description: >
+          Attributed conversion events crediting the message, all tiers, before de-duplication.
+      - name: klaviyo_claimed_value
+        description: >
+          As Klaviyo reports it, unconverted.
+
+  - name: fact_marketing_attribution
+    description: >
+      One row per claim: a Klaviyo conversion credited to an interaction (PLATFORM_CLAIMED), or an invoiced order matched to a campaign by coupon code (PROMO_CODE_MATCHED). Value columns repeat on every claim of an order, so filter is_headline_claim for marketing-attributable revenue (invoiced_net_sales_usd + linked_return_value_usd) or is_platform_deduplicated_claim for Klaviyo's claim. Never add it to invoiced sales.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_reason_iff_excluded
+          arguments:
+            expression: "(confidence_tier = 'EXCLUDED') = (exclusion_reason is not null)"
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_headline_not_after_order
+          arguments:
+            expression: "not (is_headline_claim and is_interaction_after_order_flag)"
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_gap_within_window
+          arguments:
+            expression: "attribution_gap_days <= attribution_window_days"
+          config:
+            where: "attribution_gap_days is not null and credited_interaction_type <> 'NONE'"
+            severity: warn
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_gap_has_window
+          arguments:
+            expression: "attribution_window_days is not null"
+          config:
+            where: "credited_interaction_type <> 'NONE'"
+            severity: warn
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_not_pending_over_3_days
+          arguments:
+            expression: "order_match_status <> 'PENDING'"
+          config:
+            where: "conversion_event_date < date_sub(current_date(), 3)"
+            severity: warn
+      - dbt_utils.expression_is_true:
+          name: fact_marketing_attribution_claimed_value_usd_known
+          arguments:
+            expression: "claimed_value_usd is not null"
+          config:
+            where: "attribution_model = 'PLATFORM_CLAIMED' and claimed_value is not null"
+            severity: warn
+    columns:
+      - name: marketing_attribution_key
+        description: >
+          xxhash64(model, claimant, account, source claim id).
+        data_tests:
+          - is_valid_key
+      - name: attribution_model
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PLATFORM_CLAIMED', 'PROMO_CODE_MATCHED']
+      - name: claimant_platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['KLAVIYO', 'PROMOTION']
+      - name: order_match_status
+        description: >
+          PENDING: the order is not in gold yet; the tier stands and values fill when it lands.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MATCHED', 'PENDING', 'NO_ORDER_ID']
+      - name: order_date_key
+        description: >
+          D365 order date; the conversion event's Central date until the order is matched.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: campaign_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: marketing_message_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
+      - name: marketing_message_variant_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message_variant')
+                field: marketing_message_variant_key
+              config:
+                severity: warn
+      - name: marketing_channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+      - name: marketing_profile_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_profile')
+                field: marketing_profile_key
+      - name: customer_key
+        description: >
+          From the D365 order, not the profile.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                severity: warn
+      - name: sales_channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sales_channel')
+                field: sales_channel_key
+              config:
+                severity: warn
+      - name: promotion_key
+        description: >
+          0 NO_PROMOTION on Klaviyo claims.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_promotion')
+                field: promotion_key
+              config:
+                severity: warn
+      - name: order_business_line
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC']
+      - name: confidence_tier
+        description: >
+          HIGH coupon code, MEDIUM human click, LOW human open on the credited message inside the window; EXCLUDED otherwise.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HIGH', 'MEDIUM', 'LOW', 'EXCLUDED']
+      - name: exclusion_reason
+        description: >
+          First that applies, in this order. MACHINE_OPEN_ONLY means no confirmed human interaction on the credited message, not that nobody opened it.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NO_ORDER_ID', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
+      - name: credited_interaction_type
+        description: >
+          What Klaviyo credited.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HUMAN_CLICK', 'HUMAN_OPEN', 'MACHINE_OPEN', 'BOT_CLICK', 'NONE']
+      - name: evidence_interaction_type
+        description: >
+          What set the tier.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PROMO_CODE', 'HUMAN_CLICK', 'HUMAN_OPEN', 'NONE']
+      - name: attribution_gap_days
+        description: >
+          Credited interaction to conversion event, in days.
+      - name: attribution_settings_period
+        description: >
+          CURRENT when the claim's setting row is the open row, else PRIOR.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CURRENT', 'PRIOR']
+      - name: is_within_current_window_flag
+        description: >
+          Gap inside today's window: the like-for-like filter across a settings change.
+        data_tests:
+          - not_null
+      - name: is_platform_deduplicated_claim
+        description: >
+          One per order inside the claimant; true on every claim with no order id.
+        data_tests:
+          - not_null
+      - name: is_headline_claim
+        description: >
+          One per order across claimants, HIGH, MEDIUM or LOW only.
+        data_tests:
+          - not_null
+      - name: fx_rate_source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INVOICE', 'ORDER_DATE_SPOT', 'USD', 'NONE']
+      - name: linked_return_value_usd
+        description: >
+          Credit on return orders that point back to this order. Negative.
+      - name: invoice_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['NOT_INVOICED', 'PART_INVOICED', 'INVOICED', 'NOT_APPLICABLE']

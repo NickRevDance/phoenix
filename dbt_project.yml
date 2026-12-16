@@ -84,9 +84,9 @@ vars:
   # 2D4 is pre-launch: add '2d4' here and its bronze models at launch.
   bigcommerce_stores: ['us', 'ca', 'tt']
 
-  # Klaviyo metric counted as a conversion (attributed revenue, conversion rate). Order Confirmation is the
-  # all-channel D365 order event marketing reports on; Placed Order (Xd7Kd4) is BigCommerce web orders only.
-  klaviyo_conversion_metric_id: 'Ujfswt'
+  # EDW-113: a message or profile id that events carry but Klaviyo's tables don't hold yet reads late-arriving
+  # for this many days after its first event, then deleted in source. Klaviyo's campaign table syncs once a day.
+  marketing_late_arriving_days: 3
 
   # EDW-112 (DIM_CAMPAIGN spec v1.2, T5): campaign compliance is measured from FY27 forward. A platform object whose
   # last activity is before this date is is_pre_register on bridge_campaign_platform and left out of the measures.

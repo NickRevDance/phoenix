@@ -39,6 +39,20 @@ resolved_customer as (
 
 ),
 
+-- profiles the events carry that the person table has never held or no longer holds
+missing_profile as (
+
+    select
+          e.profile_id
+        , min(e.event_datetime_utc)                                             as first_event_datetime_utc
+    from {{ ref('fact_marketing_event') }} e
+    left anti join person p
+        on p.id = e.profile_id
+    where e.profile_id is not null
+    group by e.profile_id
+
+),
+
 segment_membership as (
 
     select
@@ -103,6 +117,9 @@ final as (
         , p.created                                                             as profile_created_datetime_utc
         , p.updated                                                             as profile_updated_datetime_utc
         , p.last_event_date                                                     as last_event_datetime_utc
+        , 'REVOLUTION'                                                          as platform_account
+        , false                                                                 as is_source_deleted_flag
+        , false                                                                 as is_late_arriving_flag
         , {{ audit_columns() }}
     from person p
     left join suppression s
@@ -170,11 +187,41 @@ unknown_member as (
         , cast(null as timestamp) as profile_created_datetime_utc
         , cast(null as timestamp) as profile_updated_datetime_utc
         , cast(null as timestamp) as last_event_datetime_utc
+        , cast(null as string) as platform_account
+        , false as is_source_deleted_flag
+        , false as is_late_arriving_flag
         , current_timestamp() as etl_insert_datetime
         , current_timestamp() as etl_update_datetime
+
+),
+
+inferred_member as (
+
+    select
+          u.* except (marketing_profile_key, profile_id, platform_account, is_source_deleted_flag, is_late_arriving_flag, etl_insert_datetime, etl_update_datetime)
+        , xxhash64(mp.profile_id) as marketing_profile_key
+        , mp.profile_id
+        , 'REVOLUTION' as platform_account
+        , mp.first_event_datetime_utc < current_timestamp() - interval {{ var('marketing_late_arriving_days') }} days as is_source_deleted_flag
+        , mp.first_event_datetime_utc >= current_timestamp() - interval {{ var('marketing_late_arriving_days') }} days as is_late_arriving_flag
+        , {{ audit_columns() }}
+    from missing_profile mp
+    cross join unknown_member u
 
 )
 
 select * from final
 union all
 select * from unknown_member
+union all
+select
+      i.marketing_profile_key
+    , i.source_system
+    , i.profile_id
+    , i.* except (marketing_profile_key, source_system, profile_id, platform_account, is_source_deleted_flag, is_late_arriving_flag, etl_insert_datetime, etl_update_datetime)
+    , i.platform_account
+    , i.is_source_deleted_flag
+    , i.is_late_arriving_flag
+    , i.etl_insert_datetime
+    , i.etl_update_datetime
+from inferred_member i

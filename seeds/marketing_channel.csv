@@ -1,0 +1,9 @@
+marketing_channel_code,marketing_channel_name,channel_group,is_paid,sort_order,effective_from_date,effective_to_date,approved_by_role,approved_date
+EMAIL,Email,OWNED,false,10,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+SMS,SMS,OWNED,false,20,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+PUSH,Push,OWNED,false,30,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+PAID_SOCIAL,Paid Social,PAID,true,40,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+PAID_SEARCH,Paid Search,PAID,true,50,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+INFLUENCER,Influencer,PAID,true,60,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+ORGANIC_SOCIAL,Organic Social,EARNED,false,70,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07
+EVENT,Event,EVENT,false,80,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07

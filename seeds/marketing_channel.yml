@@ -1,0 +1,18 @@
+version: 2
+
+seeds:
+  - name: marketing_channel
+    description: >
+      Marketing outreach channels (FACT_MARKETING_TOUCH spec Sections 4.3, 9.1 and 17.2; EDW-113). Not the sales
+      channel an order came through (sales_channel). A new channel is a new row.
+    config:
+      column_types:
+        marketing_channel_code: string
+        marketing_channel_name: string
+        channel_group: string
+        is_paid: string
+        sort_order: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string

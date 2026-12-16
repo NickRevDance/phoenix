@@ -529,7 +529,7 @@ models:
         description: "Derived from metric name (email, sms, push, whatsapp); NULL for non-message metrics."
       - name: is_conversion_metric
         data_type: boolean
-        description: "True for the metric whose id is var klaviyo_conversion_metric_id."
+        description: "True for the conversion metric (Order Confirmation)."
       - name: metric_created_datetime_utc
         data_type: timestamp
         description: "Metric created datetime (utc)."

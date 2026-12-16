@@ -56,6 +56,7 @@ campaign as (
     select m.*
     from {{ ref('dim_marketing_message') }} m
     where m.message_type = 'SEND'
+      and m.record_source_table <> 'fact_marketing_event'  -- not the inferred members
 
 ),
 
@@ -77,8 +78,8 @@ final as (
         , c.message_name
         , c.send_channel
         , c.send_datetime_utc
-        , cast(c.send_datetime_utc as date)                                     as send_date
-        , coalesce(cast(date_format(c.send_datetime_utc, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as send_date_key
+        , to_date(cast(nullif(c.send_date_key, {{ unknown_member_key() }}) as string), 'yyyyMMdd') as send_date
+        , c.send_date_key
         , m.audience_key
         , m.audience_id
         , a.audience_type

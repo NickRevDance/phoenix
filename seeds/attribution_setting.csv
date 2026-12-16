@@ -1,0 +1,10 @@
+platform,platform_account,setting_name,marketing_channel_code,interaction_type,setting_value,effective_from_date,effective_to_date,approved_by_role,approved_date,setting_notes
+KLAVIYO,REVOLUTION,ATTRIBUTION_WINDOW_DAYS,EMAIL,OPEN,5,1900-01-01,2025-12-11,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,ATTRIBUTION_WINDOW_DAYS,EMAIL,CLICK,5,1900-01-01,2025-12-11,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,ATTRIBUTION_WINDOW_DAYS,EMAIL,OPEN,3,2025-12-11,9999-12-31,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,ATTRIBUTION_WINDOW_DAYS,EMAIL,CLICK,3,2025-12-11,9999-12-31,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,TRANSACTIONAL_CREDITED,ALL,ALL,true,1900-01-01,2025-12-11,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,TRANSACTIONAL_CREDITED,ALL,ALL,false,2025-12-11,9999-12-31,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,MACHINE_OPEN_CREDITED,ALL,ALL,true,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,BOT_CLICK_CREDITED,ALL,ALL,true,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Data-implied; pending the Klaviyo settings screenshot
+KLAVIYO,REVOLUTION,CONVERSION_METRIC_ID,ALL,ALL,Ujfswt,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Order Confirmation

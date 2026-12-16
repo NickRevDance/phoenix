@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: marketing_event_category
+    description: >
+      Category, owning spec, channel and message event type of each Klaviyo metric (FACT_MARKETING_TOUCH spec
+      Sections 4.4, 9.3 and 17.3; EDW-113). Matched on metric name; integration_name is filled only where the same
+      name needs a different category per integration. A metric with no row reads UNCLASSIFIED.
+    config:
+      column_types:
+        platform: string
+        metric_name: string
+        integration_name: string
+        event_category: string
+        owner_spec: string
+        marketing_channel_code: string
+        message_event_type: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        category_notes: string

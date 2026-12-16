@@ -1,22 +1,37 @@
+{{ config(materialized = 'view') }}
+
+-- Compatibility view over fact_message_performance_daily (EDW-113): one row per send, lifetime, columns unchanged.
+-- Uniques are the first-day family summed. conversion_* is Klaviyo's claim, with no model or tier.
+
 with
-
-event as (
-
-    select e.*
-    from {{ ref('fact_marketing_event') }} e
-    where e.credited_message_type = 'campaign'
-
-),
 
 counts as (
 
     select
-          e.marketing_message_key
-        , min(case when e.message_event_type = 'received' then e.event_date end)    as first_received_date
-        , max(e.event_date)                                                          as last_event_date
-        , {{ klaviyo_message_counts('e') }}
-    from event e
-    group by e.marketing_message_key
+          d.marketing_message_key
+        , min(case when d.delivered > 0 then d.event_date end)                  as first_received_date
+        , max(d.event_date)                                                     as last_event_date
+        , sum(d.delivered + d.bounces)                                          as recipients
+        , sum(d.bounces)                                                        as bounces
+        , sum(d.hard_bounces)                                                   as hard_bounces
+        , sum(d.failed)                                                         as failed
+        , sum(d.skipped)                                                        as skipped
+        , sum(d.opens)                                                          as opens
+        , sum(d.opens_unique_first)                                             as opens_unique
+        , sum(d.human_opens_unique_first)                                       as human_opens_unique
+        , sum(d.clicks)                                                         as clicks
+        , sum(d.clicks_unique_first)                                            as clicks_unique
+        , sum(d.non_bot_clicks_unique_first)                                    as human_clicks_unique
+        , sum(d.unsubscribes_unique_first)                                      as unsubscribes
+        , sum(d.spam_complaints_unique_first)                                   as spam_complaints
+        , sum(d.klaviyo_claimed_conversions)                                    as conversions
+        , sum(d.klaviyo_claimed_converters_first)                               as conversion_uniques
+        , {{ amount('sum(d.klaviyo_claimed_value)') }}                          as conversion_value
+        , max(d.etl_insert_datetime)                                            as etl_insert_datetime
+        , max(d.etl_update_datetime)                                            as etl_update_datetime
+    from {{ ref('fact_message_performance_daily') }} d
+    where d.message_type = 'SEND'
+    group by d.marketing_message_key
 
 ),
 
@@ -26,6 +41,7 @@ message as (
     select m.*
     from {{ ref('dim_marketing_message') }} m
     where m.message_type = 'SEND'
+      and m.record_source_table <> 'fact_marketing_event'  -- not the inferred members
 
 ),
 
@@ -58,8 +74,8 @@ final as (
         , c.message_status
         , c.send_channel
         , c.send_datetime_utc
-        , cast(c.send_datetime_utc as date)                                     as send_date
-        , coalesce(cast(date_format(c.send_datetime_utc, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as send_date_key
+        , to_date(cast(nullif(c.send_date_key, {{ unknown_member_key() }}) as string), 'yyyyMMdd') as send_date
+        , c.send_date_key
         , c.tag_names
         , coalesce(ia.included_audience_names, cast(array() as array<string>))  as included_audience_names
         , m.first_received_date
@@ -81,7 +97,8 @@ final as (
         , coalesce(m.conversion_uniques, 0)                                     as conversion_uniques
         , coalesce(m.conversion_value, {{ amount('0') }})                       as conversion_value
         , {{ klaviyo_message_rates('m') }}
-        , {{ audit_columns() }}
+        , m.etl_insert_datetime
+        , m.etl_update_datetime
     from message c
     inner join counts m
         on m.marketing_message_key = c.marketing_message_key

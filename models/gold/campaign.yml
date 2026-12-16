@@ -237,6 +237,8 @@ models:
       marketing_message_key carries the interim dim_campaign.campaign_key and
       dim_marketing_flow_message.marketing_flow_message_key values, so facts keep their keys at the PR 2 cutover.
       Test and internal sends are flagged here (is_test_send, exclude_from_reporting, exclusion_reason).
+      A message deleted in Klaviyo keeps its last row (is_source_deleted_flag). A message id the events carry that this
+      table never held has an inferred member (record_source_table fact_marketing_event), deleted or late-arriving.
     columns:
       - name: marketing_message_key
         description: xxhash64(Klaviyo campaign id) on sends, xxhash64(flow message id) on flow messages. -1 Unknown.
@@ -273,11 +275,11 @@ models:
       - name: message_purpose
         description: >
           MARKETING, TRANSACTIONAL or ADMIN from the message's own tags (the flow's tags on flow messages); a
-          message with no purpose tag on the TRANSACTIONAL campaign reads TRANSACTIONAL.
+          message with no purpose tag on the TRANSACTIONAL campaign reads TRANSACTIONAL. UNKNOWN on inferred members.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['MARKETING', 'TRANSACTIONAL', 'ADMIN']
+                values: ['MARKETING', 'TRANSACTIONAL', 'ADMIN', 'UNKNOWN']
               config:
                 where: "marketing_message_key <> -1"
       - name: journey_stage
@@ -287,7 +289,25 @@ models:
               arguments:
                 values: ['AWARENESS', 'CONSIDERATION', 'ACQUISITION', 'EXPANSION', 'RETENTION', 'LOYALTY']
       - name: send_date_key
-        description: Send date in the Klaviyo account time zone (DIM_DATE); -1 when not sent. NULL on flow rows.
+        description: >
+          Central date of median_delivery_datetime_utc, or of send_datetime_utc until the send has a delivery; -1 when
+          it has neither. NULL on flow rows.
+      - name: send_date_basis
+        description: Which time send_date_key read; NULL when the key is -1 and on flow rows.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MEDIAN_DELIVERY', 'KLAVIYO_STATED']
+      - name: median_delivery_datetime_utc
+        description: Median delivery event of the send, the governed send time. NULL until the send has a delivery.
+      - name: is_recipient_local_send
+        description: Klaviyo's recipient-local option; send_datetime_utc is then a wall-clock time, not an instant.
+      - name: is_source_deleted_flag
+        description: The source no longer has the message.
+        data_tests: [not_null]
+      - name: is_late_arriving_flag
+        description: Inferred member whose first event is marketing_late_arriving_days old or less.
+        data_tests: [not_null]
       - name: is_ab_test
         description: More than one variant (campaign message) on the send.
       - name: is_internal_audience_only

@@ -1,0 +1,21 @@
+version: 2
+
+seeds:
+  - name: attribution_setting
+    description: >
+      Klaviyo attribution settings per account, effective-dated in Central dates (FACT_MARKETING_TOUCH spec
+      Sections 4.7, 9.2 and 17.1; EDW-113). Windows are [effective_from_date, effective_to_date), open rows end
+      9999-12-31. A settings change in Klaviyo is a new row here.
+    config:
+      column_types:
+        platform: string
+        platform_account: string
+        setting_name: string
+        marketing_channel_code: string
+        interaction_type: string
+        setting_value: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        setting_notes: string
