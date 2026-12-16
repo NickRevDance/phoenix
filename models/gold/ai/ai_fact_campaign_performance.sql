@@ -1,12 +1,13 @@
 {{ config(alias = 'fact_campaign_performance') }}
 
 select
-      g.campaign_key
+      g.marketing_message_key
+    , g.campaign_key
     , g.send_date_key
     , g.source_system
-    , g.campaign_id
-    , g.campaign_name
-    , g.campaign_status
+    , g.klaviyo_campaign_id
+    , g.message_name
+    , g.message_status
     , g.send_channel
     , g.send_datetime_utc
     , g.send_date

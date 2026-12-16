@@ -3,8 +3,8 @@
 select
       g.campaign_audience_key
     , g.source_system
-    , g.campaign_key
-    , g.campaign_id
+    , g.marketing_message_key
+    , g.klaviyo_campaign_id
     , g.audience_key
     , g.audience_id
     , g.audience_type

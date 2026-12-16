@@ -54,92 +54,104 @@ models:
   - name: ai_klaviyo_tags
     description: "Klaviyo tags for the AI data mart; straight copy of silver_klaviyo_tags."
   - name: ai_dim_campaign
-    description: "Klaviyo campaigns (one-off sends), plus a -1 row. Same as gold dim_campaign; contract enforced."
+    description: "Governed marketing campaigns (initiatives such as FY27-RECITAL), current version, plus 0 No campaign and -1 Unclassified, with activity counts. A Klaviyo send is a message (dim_marketing_message), not a campaign. Same as gold v_dim_campaign_current; contract enforced."
     config:
       contract:
         enforced: true
     columns:
       - name: campaign_key
         data_type: bigint
-        description: "xxhash64(campaign id)."
+        description: "xxhash64(campaign_id); 0 = No campaign, -1 = Unclassified (platform objects no campaign rule matched)."
       - name: source_system
         data_type: string
-        description: "Always 'Klaviyo'."
+        description: "Manual Seed (the campaign register)."
       - name: campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
+        description: "Readable governed id (FY27-RECITAL, ENERGIZE-2026); NO_CAMPAIGN / UNCLASSIFIED on the reserved rows."
       - name: campaign_name
         data_type: string
-        description: "Campaign name."
+        description: "Campaign (initiative) name."
+      - name: campaign_type
+        data_type: string
+        description: "Campaign type from the register."
+      - name: initiative_code
+        data_type: string
+        description: "Initiative; repeats across fiscal years."
+      - name: fiscal_year
+        data_type: int
+        description: "Fiscal year."
+      - name: business_line
+        data_type: string
+        description: "Business line."
+      - name: primary_brand
+        data_type: string
+        description: "Primary brand."
+      - name: objective
+        data_type: string
+        description: "Objective; NOT_SET until Marketing supplies it."
+      - name: audience
+        data_type: string
+        description: "Target audience; NOT_SET until Marketing supplies it."
+      - name: is_marketing
+        data_type: boolean
+        description: "False only for TRANSACTIONAL."
+      - name: is_always_on
+        data_type: boolean
+        description: "Always-on program rather than a dated initiative."
+      - name: start_date
+        data_type: date
+        description: "Start date."
+      - name: end_date
+        data_type: date
+        description: "End date; NULL while open."
+      - name: start_date_key
+        data_type: int
+        description: "dim_date key of start_date; -1 when NULL."
+      - name: end_date_key
+        data_type: int
+        description: "dim_date key of end_date; -1 when NULL."
       - name: campaign_status
         data_type: string
-        description: "Klaviyo campaign status."
-      - name: is_archived
-        data_type: boolean
-        description: "Is archived."
-      - name: send_channel
+        description: "PLANNED, ACTIVE, COMPLETED or CANCELLED from the dates, unless the register overrides it."
+      - name: campaign_status_override
         data_type: string
-        description: "Distinct campaign message channels, comma-joined (email, sms)."
-      - name: message_count
+        description: "Status set in the register, if any."
+      - name: owner_role
+        data_type: string
+        description: "Owning team or role."
+      - name: cost_center
+        data_type: string
+        description: "Cost center."
+      - name: register_notes
+        data_type: string
+        description: "Register notes."
+      - name: approved_by_role
+        data_type: string
+        description: "Role that approved the register row."
+      - name: approved_date
+        data_type: date
+        description: "Date the register row was approved."
+      - name: channels_observed
+        data_type: array<string>
+        description: "Platforms with activity resolving to the campaign (bridge_campaign_platform)."
+      - name: klaviyo_send_count
         data_type: bigint
-        description: "Message count."
-      - name: is_ab_test
-        data_type: boolean
-        description: "Is ab test."
-      - name: subject_line
-        data_type: string
-        description: "Subject line."
-      - name: preview_text
-        data_type: string
-        description: "Preview text."
-      - name: from_email
-        data_type: string
-        description: "From email."
-      - name: from_label
-        data_type: string
-        description: "From label."
-      - name: send_datetime_utc
-        data_type: timestamp
-        description: "campaign.send_time, falling back to the earliest message send time."
-      - name: scheduled_datetime_utc
-        data_type: timestamp
-        description: "Scheduled datetime (utc)."
-      - name: send_strategy_method
-        data_type: string
-        description: "Send strategy method."
-      - name: is_smart_sending
-        data_type: boolean
-        description: "Is smart sending."
-      - name: is_utm_tracking_added
-        data_type: boolean
-        description: "Is utm tracking added."
-      - name: included_audience_ids
-        data_type: array<string>
-        description: "Included list and segment ids, sorted by id."
-      - name: included_audience_names
-        data_type: array<string>
-        description: "Names matching included_audience_ids by position; NULL where the audience was deleted before its name was captured."
-      - name: excluded_audience_ids
-        data_type: array<string>
-        description: "Excluded list and segment ids, sorted by id."
-      - name: excluded_audience_names
-        data_type: array<string>
-        description: "Names matching excluded_audience_ids by position; NULL where the name is unknown."
-      - name: tag_names
-        data_type: array<string>
-        description: "Klaviyo tags on the campaign (marketing's grouping, e.g. FY27 Recital, Holiday)."
-      - name: campaign_created_datetime_utc
-        data_type: timestamp
-        description: "Campaign created datetime (utc)."
-      - name: campaign_updated_datetime_utc
-        data_type: timestamp
-        description: "Campaign updated datetime (utc)."
+        description: "Sent Klaviyo sends resolving to the campaign."
+      - name: live_flow_count
+        data_type: bigint
+        description: "Live, not archived Klaviyo flows resolving to the campaign."
+      - name: paid_utm_value_count
+        data_type: bigint
+        description: "Paid UTM campaign values resolving to the campaign."
+      - name: first_activity_date
+        data_type: date
+        description: "First activity on any platform."
+      - name: last_activity_date
+        data_type: date
+        description: "Last activity on any platform."
       - name: etl_insert_datetime
         data_type: timestamp
         description: "Row written."
-      - name: etl_update_datetime
-        data_type: timestamp
-        description: "Row last updated."
   - name: ai_dim_marketing_flow
     description: "Klaviyo flows (automated, trigger-based), plus a -1 row. Current version of each flow from gold v_dim_marketing_flow_current; contract enforced."
     config:
@@ -531,7 +543,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_fact_marketing_event
-    description: "Klaviyo events credited to the campaign or flow message that sent or earned them. Same as gold fact_marketing_event; contract enforced."
+    description: "Klaviyo events credited to the campaign send or flow message that sent or earned them; join to dim_marketing_message on marketing_message_key. Same as gold fact_marketing_event; contract enforced."
     config:
       contract:
         enforced: true
@@ -590,15 +602,12 @@ models:
       - name: credited_message_type
         data_type: string
         description: "campaign or flow; NULL when the event has no sending or attributed message."
-      - name: campaign_key
+      - name: marketing_message_key
         data_type: bigint
-        description: "dim_campaign key, xxhash64(campaign id); -1 when not campaign-credited."
-      - name: campaign_id
+        description: "dim_marketing_message key of the sending or attributed message: xxhash64(Klaviyo campaign id) on campaign-credited events, xxhash64(flow message id) on flow-credited ones, -1 when the event has no message. Replaces campaign_key and marketing_flow_message_key."
+      - name: klaviyo_campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
-      - name: marketing_flow_message_key
-        data_type: bigint
-        description: "dim_marketing_flow_message key; -1 when not flow-credited."
+        description: "Klaviyo campaign (send) id of the sending or attributed send. Was campaign_id."
       - name: flow_message_id
         data_type: string
         description: "Klaviyo flow message id."
@@ -696,29 +705,32 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_fact_campaign_performance
-    description: "Klaviyo campaign scorecard: one row per sent campaign. Same as gold fact_campaign_performance; contract enforced."
+    description: "Klaviyo send scorecard: one row per sent Klaviyo campaign (a send), with campaign_key as the governed initiative it belongs to. Same as gold fact_campaign_performance; contract enforced."
     config:
       contract:
         enforced: true
     columns:
+      - name: marketing_message_key
+        data_type: bigint
+        description: "dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id). Was campaign_key before the EDW-112 cutover."
       - name: campaign_key
         data_type: bigint
-        description: "dim_campaign key, xxhash64(campaign id); -1 when not campaign-credited."
+        description: "Governed campaign (dim_campaign): the Marketing initiative the send belongs to, e.g. FY27-RECITAL; -1 when unresolved. Not the send itself."
       - name: send_date_key
         data_type: int
         description: "dim_date key of send_date (UTC date of send_datetime_utc); -1 when the campaign has no send time."
       - name: source_system
         data_type: string
         description: "Always 'Klaviyo'."
-      - name: campaign_id
+      - name: klaviyo_campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
-      - name: campaign_name
+        description: "Klaviyo campaign (send) id. Was campaign_id."
+      - name: message_name
         data_type: string
-        description: "Campaign name."
-      - name: campaign_status
+        description: "Klaviyo send name. Was campaign_name."
+      - name: message_status
         data_type: string
-        description: "Klaviyo campaign status."
+        description: "Klaviyo send status. Was campaign_status."
       - name: send_channel
         data_type: string
         description: "email or sms."
@@ -842,9 +854,12 @@ models:
       - name: marketing_flow_performance_daily_key
         data_type: bigint
         description: "Key, xxhash64(flow message id, event date)."
-      - name: marketing_flow_message_key
+      - name: marketing_message_key
         data_type: bigint
-        description: "dim_marketing_flow_message key; -1 when not flow-credited."
+        description: "dim_marketing_message key of the flow message, xxhash64(flow message id). Was marketing_flow_message_key."
+      - name: campaign_key
+        data_type: bigint
+        description: "Governed campaign (dim_campaign) of the flow message; -1 when unresolved."
       - name: marketing_flow_key
         data_type: bigint
         description: "dim_marketing_flow key; -1 when not flow-credited."
@@ -1122,7 +1137,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_bridge_campaign_audience
-    description: "One row per Klaviyo campaign per list or segment it was sent to or excluded from; joins dim_campaign to dim_audience. Same as gold bridge_campaign_audience; contract enforced."
+    description: "One row per Klaviyo send per list or segment it was sent to or excluded from; joins dim_marketing_message to dim_audience. Same as gold bridge_campaign_audience; contract enforced."
     config:
       contract:
         enforced: true
@@ -1133,12 +1148,12 @@ models:
       - name: source_system
         data_type: string
         description: "Always 'Klaviyo'."
-      - name: campaign_key
+      - name: marketing_message_key
         data_type: bigint
-        description: "dim_campaign key."
-      - name: campaign_id
+        description: "dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id). Was campaign_key before the EDW-112 cutover."
+      - name: klaviyo_campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
+        description: "Klaviyo campaign (send) id. Was campaign_id."
       - name: audience_key
         data_type: bigint
         description: "dim_audience key; -1 when the audience was deleted in Klaviyo."
@@ -1161,7 +1176,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_bridge_campaign_recipient_audience
-    description: "Lists and segments Klaviyo credited each recipient to on a campaign send; join events on campaign_key + marketing_profile_key. Same as gold bridge_campaign_recipient_audience; contract enforced."
+    description: "Lists and segments Klaviyo credited each recipient to on a send; join events on marketing_message_key + marketing_profile_key. Same as gold bridge_campaign_recipient_audience; contract enforced."
     config:
       contract:
         enforced: true
@@ -1172,12 +1187,12 @@ models:
       - name: source_system
         data_type: string
         description: "Always 'Klaviyo'."
-      - name: campaign_key
+      - name: marketing_message_key
         data_type: bigint
-        description: "dim_campaign key."
-      - name: campaign_id
+        description: "dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id). Was campaign_key before the EDW-112 cutover."
+      - name: klaviyo_campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
+        description: "Klaviyo campaign (send) id. Was campaign_id."
       - name: marketing_profile_key
         data_type: bigint
         description: "dim_marketing_profile key."
@@ -1206,7 +1221,7 @@ models:
         data_type: timestamp
         description: "Row last updated."
   - name: ai_fact_campaign_audience_performance
-    description: "Klaviyo campaign metrics per list/segment the recipients were credited to; audience rows overlap, so they do not sum to the campaign. Same as gold fact_campaign_audience_performance; contract enforced."
+    description: "Klaviyo send metrics per list/segment the recipients were credited to; audience rows overlap, so they do not sum to the send. Same as gold fact_campaign_audience_performance; contract enforced."
     config:
       contract:
         enforced: true
@@ -1217,15 +1232,18 @@ models:
       - name: source_system
         data_type: string
         description: "Always 'Klaviyo'."
+      - name: marketing_message_key
+        data_type: bigint
+        description: "dim_marketing_message key of the Klaviyo send, xxhash64(Klaviyo campaign id). Was campaign_key before the EDW-112 cutover."
       - name: campaign_key
         data_type: bigint
-        description: "dim_campaign key."
-      - name: campaign_id
+        description: "Governed campaign (dim_campaign): the Marketing initiative the send belongs to, e.g. FY27-RECITAL; -1 when unresolved. Not the send itself."
+      - name: klaviyo_campaign_id
         data_type: string
-        description: "Klaviyo campaign id."
-      - name: campaign_name
+        description: "Klaviyo campaign (send) id. Was campaign_id."
+      - name: message_name
         data_type: string
-        description: "Campaign name."
+        description: "Klaviyo send name. Was campaign_name."
       - name: send_channel
         data_type: string
         description: "Campaign message channels."

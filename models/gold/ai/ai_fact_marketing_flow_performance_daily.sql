@@ -2,7 +2,8 @@
 
 select
       g.marketing_flow_performance_daily_key
-    , g.marketing_flow_message_key
+    , g.marketing_message_key
+    , g.campaign_key
     , g.marketing_flow_key
     , g.event_date_key
     , g.source_system

@@ -5,27 +5,31 @@ select
     , g.source_system
     , g.campaign_id
     , g.campaign_name
+    , g.campaign_type
+    , g.initiative_code
+    , g.fiscal_year
+    , g.business_line
+    , g.primary_brand
+    , g.objective
+    , g.audience
+    , g.is_marketing
+    , g.is_always_on
+    , g.start_date
+    , g.end_date
+    , g.start_date_key
+    , g.end_date_key
     , g.campaign_status
-    , g.is_archived
-    , g.send_channel
-    , g.message_count
-    , g.is_ab_test
-    , g.subject_line
-    , g.preview_text
-    , g.from_email
-    , g.from_label
-    , g.send_datetime_utc
-    , g.scheduled_datetime_utc
-    , g.send_strategy_method
-    , g.is_smart_sending
-    , g.is_utm_tracking_added
-    , g.included_audience_ids
-    , g.included_audience_names
-    , g.excluded_audience_ids
-    , g.excluded_audience_names
-    , g.tag_names
-    , g.campaign_created_datetime_utc
-    , g.campaign_updated_datetime_utc
+    , g.campaign_status_override
+    , g.owner_role
+    , g.cost_center
+    , g.register_notes
+    , g.approved_by_role
+    , g.approved_date
+    , g.channels_observed
+    , g.klaviyo_send_count
+    , g.live_flow_count
+    , g.paid_utm_value_count
+    , g.first_activity_date
+    , g.last_activity_date
     , g.etl_insert_datetime
-    , g.etl_update_datetime
-from {{ ref('dim_campaign') }} as g
+from {{ ref('v_dim_campaign_current') }} as g
