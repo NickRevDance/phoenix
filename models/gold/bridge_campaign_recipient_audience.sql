@@ -8,7 +8,7 @@
 
 -- Lists and segments Klaviyo credits each recipient to on a campaign send (event property group_ids).
 -- Only message events carry group_ids, so the audience is resolved per campaign + recipient and any of that
--- recipient's campaign events (opens, clicks, conversions) join on campaign_key + marketing_profile_key.
+-- recipient's campaign events (opens, clicks, conversions) join on marketing_message_key + marketing_profile_key.
 -- A few 2025 rows hold Python-style "['id']" elements, so brackets and quotes are stripped before splitting.
 
 with
@@ -62,8 +62,9 @@ final as (
     select
           xxhash64(ra.campaign_id, ra.person_id, ra.audience_id)                as campaign_recipient_audience_key
         , 'Klaviyo'                                                             as source_system
-        , xxhash64(ra.campaign_id)                                              as campaign_key
-        , ra.campaign_id
+        -- the Klaviyo send: dim_marketing_message key (DIM_CAMPAIGN spec 15.2), same values as the old campaign_key
+        , xxhash64(ra.campaign_id)                                              as marketing_message_key
+        , ra.campaign_id                                                        as klaviyo_campaign_id
         , xxhash64(ra.person_id)                                                as marketing_profile_key
         , ra.person_id                                                          as profile_id
         -- audiences deleted in Klaviyo before the sync captured them land on the unknown member
