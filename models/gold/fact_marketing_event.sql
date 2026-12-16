@@ -35,10 +35,14 @@ metric as (
 
 flow_message as (
 
+    -- flow message to flow, straight from silver (EDW-112 PR 2): this model can't read dim_marketing_message,
+    -- which resolves campaigns through bridge_campaign_platform, and the bridge reads this model's paid UTM values
     select
-          fm.flow_message_id
-        , fm.flow_id
-    from {{ ref('dim_marketing_flow_message') }} fm
+          fm.id                                                                 as flow_message_id
+        , fa.flow_id
+    from {{ ref('silver_klaviyo_flow_message') }} fm
+    left join {{ ref('silver_klaviyo_flow_action') }} fa
+        on fa.id = fm.flow_action_id
 
 ),
 
@@ -92,9 +96,15 @@ final as (
             when r.credited_campaign_id is not null then 'campaign'
             when r.credited_flow_message_id is not null then 'flow'
           end                                                                   as credited_message_type
-        , case when r.credited_campaign_id is not null then xxhash64(r.credited_campaign_id) else {{ unknown_member_key() }} end as campaign_key
-        , r.credited_campaign_id                                                as campaign_id
-        , case when r.credited_flow_message_id is not null then xxhash64(r.credited_flow_message_id) else {{ unknown_member_key() }} end as marketing_flow_message_key
+        -- one key to dim_marketing_message (DIM_CAMPAIGN spec 15.1): the credited send, else the credited flow
+        -- message; same values as the old campaign_key and marketing_flow_message_key. The governed campaign is
+        -- reached through dim_marketing_message, not stored here, so alias fixes restate without a full refresh.
+        , case
+            when r.credited_campaign_id is not null then xxhash64(r.credited_campaign_id)
+            when r.credited_flow_message_id is not null then xxhash64(r.credited_flow_message_id)
+            else {{ unknown_member_key() }}
+          end                                                                   as marketing_message_key
+        , r.credited_campaign_id                                                as klaviyo_campaign_id
         , r.credited_flow_message_id                                            as flow_message_id
         , case
             when coalesce(r.flow_id, r.attributed_flow_id, fm.flow_id) is not null

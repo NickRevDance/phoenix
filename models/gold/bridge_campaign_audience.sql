@@ -23,8 +23,9 @@ final as (
     select
           xxhash64(cl.campaign_id, cl.list_id, cl.list_included_or_excluded)   as campaign_audience_key
         , 'Klaviyo'                                                             as source_system
-        , xxhash64(cl.campaign_id)                                              as campaign_key
-        , cl.campaign_id
+        -- the Klaviyo send: dim_marketing_message key (DIM_CAMPAIGN spec 15.2), same values as the old campaign_key
+        , xxhash64(cl.campaign_id)                                              as marketing_message_key
+        , cl.campaign_id                                                        as klaviyo_campaign_id
         -- audiences deleted in Klaviyo before the sync captured them land on the unknown member
         , coalesce(a.audience_key, {{ unknown_member_key() }})                  as audience_key
         , cl.list_id                                                            as audience_id
