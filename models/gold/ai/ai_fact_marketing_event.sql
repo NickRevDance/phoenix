@@ -19,9 +19,8 @@ select
     , g.event_datetime_utc
     , g.event_datetime_local
     , g.credited_message_type
-    , g.campaign_key
-    , g.campaign_id
-    , g.marketing_flow_message_key
+    , g.marketing_message_key
+    , g.klaviyo_campaign_id
     , g.flow_message_id
     , g.marketing_flow_key
     , g.flow_id

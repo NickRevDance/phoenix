@@ -3,9 +3,10 @@
 select
       g.campaign_audience_performance_key
     , g.source_system
+    , g.marketing_message_key
     , g.campaign_key
-    , g.campaign_id
-    , g.campaign_name
+    , g.klaviyo_campaign_id
+    , g.message_name
     , g.send_channel
     , g.send_datetime_utc
     , g.send_date
