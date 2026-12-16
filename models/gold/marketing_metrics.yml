@@ -1,0 +1,370 @@
+version: 2
+
+# EDW-113 PR C (FACT_MARKETING_TOUCH spec v1.2, Sections 7.2 and 10): the scorecard table and the certified views.
+
+models:
+  - name: fact_campaign_channel_daily
+    description: >
+      Campaign x platform account x marketing channel x event date, rebuilt nightly. Engagement counts reportable marketing messages only (not excluded from reporting, at least one delivery, purpose MARKETING). new_*_campaign adds up to campaign reach over accounts, channels and dates; new_*_channel adds over dates inside one channel. A period slice of either is new reach, not people reached in the period.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['campaign_key', 'platform_account', 'marketing_channel_key', 'event_date']
+      - dbt_utils.expression_is_true:
+          name: fact_campaign_channel_daily_reach_within_counts
+          arguments:
+            expression: "new_recipients_campaign <= new_recipients_channel and new_recipients_channel <= recipients and new_human_openers_channel <= human_opens and new_human_clickers_channel <= human_clicks"
+    columns:
+      - name: campaign_channel_daily_key
+        description: >
+          xxhash64(campaign key, platform account, channel key, event date).
+        data_tests:
+          - is_valid_key
+      - name: campaign_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_campaign')
+                field: campaign_key
+      - name: marketing_channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+      - name: event_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: platform_account
+        data_tests:
+          - not_null
+      - name: business_line
+        description: >
+          The platform account's line.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC']
+      - name: campaign_business_line
+        description: >
+          The campaign's own line, from the register.
+      - name: unique_scope
+        description: >
+          CAMPAIGN_LIFE on dated campaigns; FISCAL_YEAR on always-on programs and the reserved members, whose first touches restart each fiscal year.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CAMPAIGN_LIFE', 'FISCAL_YEAR']
+      - name: message_count
+        description: >
+          Reportable marketing messages with activity that day. Not additive over days.
+        data_tests:
+          - not_null
+      - name: recipients
+        description: >
+          Email: received plus bounced. SMS: relayed (the send).
+        data_tests:
+          - not_null
+      - name: new_recipients_campaign
+        description: >
+          Profiles whose first receipt in the campaign falls on this channel and date.
+        data_tests:
+          - not_null
+      - name: admin_transactional_recipients
+        description: >
+          Volume on ADMIN and TRANSACTIONAL messages. Not in any other count here.
+        data_tests:
+          - not_null
+      - name: registrations
+        description: >
+          Energize registrations, EVENT channel only, on the Energize campaign whose window holds the date, else the next one.
+        data_tests:
+          - not_null
+      - name: new_registrants_campaign
+        description: >
+          Profiles on their first registration for the campaign.
+        data_tests:
+          - not_null
+      - name: spend_amount_usd
+        description: >
+          NULL until a spend source exists.
+
+  - name: v_metrics_campaign_scorecard
+    description: >
+      Certified. Campaign x platform account x marketing channel x date: engagement by event date, attribution by order date. Marketing-attributable revenue = invoiced_net_sales_usd + linked_return_value_usd. Show it beside v_metrics_sales_daily, never added to it; a share of sales is approximate because invoiced sales is dated by invoice.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['campaign_key', 'platform_account', 'marketing_channel_key', 'activity_date_key']
+      - dbt_utils.expression_is_true:
+          name: v_metrics_campaign_scorecard_tiers_sum
+          arguments:
+            expression: "headline_orders = headline_orders_high + headline_orders_medium + headline_orders_low"
+    columns:
+      - name: campaign_key
+        data_tests:
+          - not_null
+      - name: activity_date
+        description: >
+          Event date for engagement, order date for attribution.
+      - name: fiscal_year
+        description: >
+          Fiscal year of activity_date.
+      - name: campaign_fiscal_year
+        description: >
+          The campaign's own fiscal year.
+      - name: headline_orders
+        description: >
+          Orders with a headline claim, one per order.
+        data_tests:
+          - not_null
+      - name: invoiced_net_sales_usd
+        description: >
+          Certified net sales on headline orders, before linked returns. HIGH is PROMO_CODE_MATCHED; MEDIUM and LOW are PLATFORM_CLAIMED.
+        data_tests:
+          - not_null
+      - name: linked_return_value_usd
+        description: >
+          Credit on return orders that point back to headline orders. Negative.
+        data_tests:
+          - not_null
+      - name: klaviyo_claimed_orders
+        description: >
+          Klaviyo's claims, one per order; a claim with no order id counts as one.
+        data_tests:
+          - not_null
+      - name: klaviyo_claimed_value_usd
+        description: >
+          Klaviyo's claim in USD. Not revenue.
+        data_tests:
+          - not_null
+      - name: klaviyo_claimed_value_as_reported
+        description: >
+          The same claims in Klaviyo's own figure, no currency.
+        data_tests:
+          - not_null
+      - name: excluded_orders_machine_open_only
+        description: >
+          No confirmed human interaction on the credited message, not that nobody opened it.
+      - name: excluded_claimed_value_usd_no_order_id
+        description: >
+          Zero: a claim with no order has no currency. Use excluded_claimed_value_as_reported_no_order_id.
+      - name: duplicate_claims
+        description: >
+          Klaviyo claims beyond the first on the same order.
+      - name: attribution_settings_period
+        description: >
+          CURRENT when the date is on or after the start of today's Klaviyo settings, else PRIOR. PRIOR periods are not like for like: use the *_current_window columns, which remove the longer window but cannot restore credit transactional messages took.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CURRENT', 'PRIOR']
+      - name: headline_orders_current_window
+        description: >
+          Headline orders whose gap fits today's window.
+      - name: data_through_datetime
+        description: >
+          Latest Klaviyo event sync included, UTC. Covers events only; messages and campaigns sync on their own clocks.
+        data_tests:
+          - not_null
+
+  - name: v_metrics_campaign_closeout
+    description: >
+      Certified. One row per governed campaign across accounts, always-on programs left out. Engagement runs from start_date to reporting_end_date; attribution takes orders to attribution_close_date. Figures of a CLOSED campaign still move as invoices post and returns arrive.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['campaign_key']
+    columns:
+      - name: campaign_key
+        data_tests:
+          - not_null
+      - name: audiences_sent_to
+        description: >
+          Klaviyo lists and segments its reportable sends included.
+      - name: platform_accounts
+        description: >
+          Accounts that sent for it.
+      - name: reporting_end_date
+        description: >
+          Register end date, else June 30 of the campaign's fiscal year.
+        data_tests:
+          - not_null
+      - name: attribution_window_days
+        description: >
+          Klaviyo window in force on reporting_end_date.
+        data_tests:
+          - not_null
+      - name: attribution_close_date
+        description: >
+          reporting_end_date plus the window.
+        data_tests:
+          - not_null
+      - name: as_of_date
+        description: >
+          Central date of data_through_datetime.
+        data_tests:
+          - not_null
+      - name: closeout_status
+        description: >
+          CLOSED once attribution_close_date has passed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CLOSED', 'IN_FLIGHT']
+      - name: new_recipients_campaign
+        description: >
+          Campaign reach.
+        data_tests:
+          - not_null
+      - name: ab_test_send_count
+        description: >
+          Reportable sends with more than one variant. No lift is computed.
+        data_tests:
+          - not_null
+      - name: invoiced_net_sales_usd
+        description: >
+          Add linked_return_value_usd for marketing-attributable revenue.
+        data_tests:
+          - not_null
+      - name: registrations_status
+        description: >
+          AVAILABLE on Energize; NOT_AVAILABLE on other events.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AVAILABLE', 'NOT_AVAILABLE', 'NOT_APPLICABLE']
+      - name: attendance_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['NOT_AVAILABLE', 'NOT_APPLICABLE']
+      - name: spend_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['NOT_AVAILABLE']
+      - name: incremental_evidence_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['NOT_AVAILABLE']
+      - name: data_through_datetime
+        description: >
+          Latest Klaviyo event sync included, UTC. Covers events only; messages and campaigns sync on their own clocks.
+        data_tests:
+          - not_null
+
+  - name: v_metrics_attributed_sales_by_product
+    description: >
+      Certified. Invoiced sales by product on orders with a headline claim, dated by order date. Never added to total invoiced sales.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['campaign_key', 'platform_account', 'marketing_channel_key', 'attribution_model', 'confidence_tier', 'product_key', 'order_date_key']
+    columns:
+      - name: campaign_key
+        data_tests:
+          - not_null
+      - name: attribution_model
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PLATFORM_CLAIMED', 'PROMO_CODE_MATCHED']
+      - name: confidence_tier
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HIGH', 'MEDIUM', 'LOW']
+      - name: product_key
+        data_tests:
+          - not_null
+      - name: style_number
+        description: >
+          NULL, like the other product attributes, on a product no longer current in dim_product.
+      - name: invoiced_qty
+        description: >
+          The order's own invoice lines; units on linked return orders are not netted.
+        data_tests:
+          - not_null
+      - name: invoiced_net_sales_usd
+        description: >
+          Before linked returns.
+        data_tests:
+          - not_null
+      - name: linked_return_value_usd
+        description: >
+          Negative.
+        data_tests:
+          - not_null
+      - name: data_through_datetime
+        description: >
+          Latest Klaviyo event sync included, UTC. Covers events only; messages and campaigns sync on their own clocks.
+        data_tests:
+          - not_null
+
+  - name: v_metrics_message_attribution
+    description: >
+      Certified. The headline by message and by flow: message x platform account x attribution model x confidence tier x exclusion reason x order date. Promo code claims have no message: they sit on -1 and split by campaign. Never added to total invoiced sales.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['marketing_message_key', 'campaign_key', 'marketing_channel_key', 'platform_account', 'attribution_model', 'confidence_tier', 'exclusion_reason', 'order_date_key']
+      - dbt_utils.expression_is_true:
+          name: v_metrics_message_attribution_no_excluded_headline
+          arguments:
+            expression: "not (confidence_tier = 'EXCLUDED' and headline_orders > 0)"
+    columns:
+      - name: marketing_message_key
+        data_tests:
+          - not_null
+      - name: confidence_tier
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HIGH', 'MEDIUM', 'LOW', 'EXCLUDED']
+      - name: exclusion_reason
+        description: >
+          NULL off the EXCLUDED tier.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NO_ORDER_ID', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
+      - name: flow_name
+        description: >
+          Flow messages only.
+      - name: claims
+        description: >
+          One per order inside the claimant.
+        data_tests:
+          - not_null
+      - name: headline_orders
+        data_tests:
+          - not_null
+      - name: klaviyo_claimed_value_usd
+        description: >
+          Klaviyo's claim, headline or not. Not revenue.
+        data_tests:
+          - not_null
+      - name: data_through_datetime
+        description: >
+          Latest Klaviyo event sync included, UTC. Covers events only; messages and campaigns sync on their own clocks.
+        data_tests:
+          - not_null

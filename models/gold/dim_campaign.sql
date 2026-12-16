@@ -50,6 +50,11 @@ versions as (
         , c.is_always_on
         , c.start_date
         , c.end_date
+        -- when reporting treats the campaign as over: the register end date, else its fiscal year end
+        , case
+            when c.is_always_on then cast(null as date)
+            else coalesce(c.end_date, make_date(c.fiscal_year, 6, 30))
+          end                                                                   as reporting_end_date
         , c.campaign_status_override
         , c.owner_role
         , c.cost_center
@@ -114,12 +119,14 @@ final as (
         , n.end_date
         , coalesce(cast(date_format(n.start_date, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as start_date_key
         , coalesce(cast(date_format(n.end_date, 'yyyyMMdd') as int), {{ unknown_member_key() }})   as end_date_key
+        , n.reporting_end_date
+        , coalesce(cast(date_format(n.reporting_end_date, 'yyyyMMdd') as int), {{ unknown_member_key() }}) as reporting_end_date_key
         -- from the dates as of the build date, unless the register overrides it (spec 6)
         , case
             when n.campaign_status_override is not null then n.campaign_status_override
             when n.is_always_on then 'ACTIVE'
             when n.start_date > current_date() then 'PLANNED'
-            when n.end_date < current_date() then 'COMPLETED'
+            when n.reporting_end_date < current_date() then 'COMPLETED'
             else 'ACTIVE'
           end                                                                   as campaign_status
         , n.campaign_status_override
@@ -160,6 +167,8 @@ reserved as (
         , cast(null as date)                           as end_date
         , {{ unknown_member_key() }}                   as start_date_key
         , {{ unknown_member_key() }}                   as end_date_key
+        , cast(null as date)                           as reporting_end_date
+        , {{ unknown_member_key() }}                   as reporting_end_date_key
         , 'NOT_APPLICABLE'                             as campaign_status
         , cast(null as string)                         as campaign_status_override
         , 'Reserved member'                            as owner_role
@@ -196,6 +205,8 @@ reserved as (
         , cast(null as date)                           as end_date
         , {{ unknown_member_key() }}                   as start_date_key
         , {{ unknown_member_key() }}                   as end_date_key
+        , cast(null as date)                           as reporting_end_date
+        , {{ unknown_member_key() }}                   as reporting_end_date_key
         , 'UNKNOWN'                                    as campaign_status
         , cast(null as string)                         as campaign_status_override
         , 'Reserved member'                            as owner_role
