@@ -14,15 +14,32 @@
 -- campaign_key is the governed campaign from bridge_campaign_platform: the send's own row, or the flow's row for a
 -- flow message. Test and exclusion flags put into gold the rules Marketing applies by hand in its weekly report;
 -- ref_marketing_message_override settles the cases the rules get wrong, in either direction.
+--
+-- EDW-113: a message the source deletes keeps its last row here (is_source_deleted_flag), read back from this table,
+-- so a full refresh keeps it too. A message id the events carry that this table has never held gets an inferred
+-- member: deleted in source, or late-arriving when its first event is marketing_late_arriving_days old or less.
+-- A send is dated by its median delivery, or by Klaviyo's stated send time until it has one.
+
+{%- set message_columns = [
+      ['marketing_message_key', 'bigint'], ['source_system', 'string'], ['platform_account', 'string']
+    , ['message_type', 'string'], ['klaviyo_campaign_id', 'string'], ['flow_id', 'string']
+    , ['flow_message_id', 'string'], ['flow_action_id', 'string'], ['marketing_flow_key', 'bigint']
+    , ['campaign_key', 'bigint'], ['message_name', 'string'], ['send_channel', 'string']
+    , ['message_purpose', 'string'], ['journey_stage', 'string'], ['tag_names', 'array<string>']
+    , ['subject_line', 'string'], ['preview_text', 'string'], ['from_label', 'string']
+    , ['message_status', 'string'], ['scheduled_datetime_utc', 'timestamp'], ['send_datetime_utc', 'timestamp']
+    , ['is_recipient_local_send', 'boolean'], ['median_delivery_datetime_utc', 'timestamp']
+    , ['send_date_key', 'int'], ['send_date_basis', 'string'], ['send_strategy_method', 'string']
+    , ['is_smart_sending', 'boolean'], ['is_utm_tracking_added', 'boolean'], ['is_archived', 'boolean']
+    , ['is_ab_test', 'boolean'], ['variant_count', 'bigint'], ['is_internal_audience_only', 'boolean']
+    , ['is_test_send', 'boolean'], ['exclude_from_reporting', 'boolean'], ['exclusion_reason', 'string']
+    , ['message_created_datetime_utc', 'timestamp'], ['message_updated_datetime_utc', 'timestamp']
+    , ['record_source_table', 'string']
+] %}
+{%- set prior = adapter.get_relation(database=this.database, schema=this.schema, identifier=this.identifier) if execute else none %}
+{%- set prior_columns = adapter.get_columns_in_relation(prior) | map(attribute='name') | map('lower') | list if prior is not none else [] %}
 
 with
-
-account as (
-
-    select coalesce(max_by(ah.timezone, ah.observed_at), 'UTC') as account_timezone
-    from {{ ref('silver_klaviyo_account_history') }} ah
-
-),
 
 bridge as (
 
@@ -64,6 +81,24 @@ dim_date as (
 
     select d.date_key
     from {{ ref('dim_date') }} d
+
+),
+
+message_event as (
+
+    select
+          e.marketing_message_key
+        , max(case when e.credited_message_type = 'campaign' then 'SEND' else 'FLOW_MESSAGE' end) as message_type
+        , max(e.klaviyo_campaign_id)                                            as klaviyo_campaign_id
+        , max(case when e.credited_message_type = 'flow' then e.flow_message_id end) as flow_message_id
+        , max(case when e.credited_message_type = 'flow' then e.flow_id end)    as flow_id
+        , min(e.event_datetime_utc)                                             as first_event_datetime_utc
+        , timestamp_micros(percentile_approx(
+              case when e.message_event_type = 'received' and e.credited_message_type = 'campaign'
+                   then unix_micros(e.event_datetime_utc) end, 0.5))            as median_delivery_datetime_utc
+    from {{ ref('fact_marketing_event') }} e
+    where e.credited_message_type is not null
+    group by e.marketing_message_key
 
 ),
 
@@ -114,6 +149,7 @@ send_base as (
         , c.status                                                              as message_status
         , c.scheduled                                                           as scheduled_datetime_utc
         , coalesce(c.send_time, cm.first_send_datetime)                         as send_datetime_utc
+        , cast(c.send_strategy_options_is_local as boolean)                     as is_recipient_local_send
         , c.send_strategy_method
         , c.send_option_use_smart_sending                                       as is_smart_sending
         , c.tracking_options_is_add_utm                                         as is_utm_tracking_added
@@ -154,6 +190,7 @@ flow_base as (
         , fa.status                                                             as message_status
         , cast(null as timestamp)                                               as scheduled_datetime_utc
         , cast(null as timestamp)                                               as send_datetime_utc
+        , cast(null as boolean)                                                 as is_recipient_local_send
         , cast(null as string)                                                  as send_strategy_method
         , fa.send_options_use_smart_sending                                     as is_smart_sending
         , cast(fa.tracking_options_add_utm as boolean)                          as is_utm_tracking_added
@@ -193,7 +230,13 @@ resolved as (
         , transform(coalesce(b.platform_tags, cast(array() as array<string>)), t -> lower(trim(t))) as tags_normalized
         , o.exclude_from_reporting                                              as override_exclude
         , o.exclusion_reason                                                    as override_reason
+        , case when mb.message_type = 'SEND' then me.median_delivery_datetime_utc end as median_delivery_datetime_utc
+        , case when mb.message_type = 'SEND' then
+            cast(from_utc_timestamp(coalesce(me.median_delivery_datetime_utc, mb.send_datetime_utc), 'America/Chicago') as date)
+          end                                                                   as send_date
     from message_base mb
+    left join message_event me
+        on me.marketing_message_key = {{ generate_surrogate_key(['mb.message_id']) }}
     left join bridge b
         on b.platform_object_type = case when mb.message_type = 'SEND' then 'SEND' else 'FLOW' end
         and b.platform_object_id = case when mb.message_type = 'SEND' then mb.klaviyo_campaign_id else mb.flow_id end
@@ -239,9 +282,16 @@ final as (
         , r.message_status
         , r.scheduled_datetime_utc
         , r.send_datetime_utc
+        , r.is_recipient_local_send
+        , r.median_delivery_datetime_utc
         , case
             when r.message_type = 'SEND' then coalesce(dd.date_key, {{ unknown_member_key() }})
           end                                                                   as send_date_key
+        , case
+            when r.message_type <> 'SEND' or dd.date_key is null then null
+            when r.median_delivery_datetime_utc is not null then 'MEDIAN_DELIVERY'
+            else 'KLAVIYO_STATED'
+          end                                                                   as send_date_basis
         , r.send_strategy_method
         , r.is_smart_sending
         , r.is_utm_tracking_added
@@ -267,11 +317,105 @@ final as (
         , r.message_created_datetime_utc
         , r.message_updated_datetime_utc
         , r.record_source_table
+        , false                                                                 as is_source_deleted_flag
+        , false                                                                 as is_late_arriving_flag
         , {{ audit_columns() }}
     from resolved r
-    cross join account a
     left join dim_date dd
-        on dd.date_key = cast(date_format(from_utc_timestamp(r.send_datetime_utc, a.account_timezone), 'yyyyMMdd') as int)
+        on dd.date_key = cast(date_format(r.send_date, 'yyyyMMdd') as int)
+
+),
+
+{% if prior is not none %}
+-- messages this table held that silver no longer has
+kept as (
+
+    select
+        {%- for c in message_columns %}
+        {{ ', ' if not loop.first else '  ' }}{% if c[0] in prior_columns %}p.{{ c[0] }}{% else %}cast(null as {{ c[1] }}) as {{ c[0] }}{% endif %}
+        {%- endfor %}
+        , true                                                                  as is_source_deleted_flag
+        , false                                                                 as is_late_arriving_flag
+        , {{ audit_columns() }}
+    from {{ prior }} p
+    left anti join final f
+        on f.marketing_message_key = p.marketing_message_key
+    where p.marketing_message_key <> {{ unknown_member_key() }}
+      and p.record_source_table <> 'fact_marketing_event'
+
+),
+{% endif %}
+
+known_message as (
+
+    select f.marketing_message_key from final f
+    {% if prior is not none %}
+    union all
+    select k.marketing_message_key from kept k
+    {% endif %}
+
+),
+
+known_flow as (
+
+    select distinct f.marketing_flow_key
+    from {{ ref('dim_marketing_flow') }} f
+
+),
+
+inferred as (
+
+    select
+          me.marketing_message_key
+        , 'Klaviyo'                                                             as source_system
+        , 'REVOLUTION'                                                          as platform_account
+        , me.message_type
+        , me.klaviyo_campaign_id
+        , me.flow_id
+        , me.flow_message_id
+        , cast(null as string)                                                  as flow_action_id
+        , case when me.message_type = 'FLOW_MESSAGE'
+               then coalesce(kf.marketing_flow_key, cast({{ unknown_member_key() }} as bigint)) end as marketing_flow_key
+        , cast({{ unknown_member_key() }} as bigint)                            as campaign_key
+        , case when me.first_event_datetime_utc < current_timestamp() - interval {{ var('marketing_late_arriving_days') }} days
+               then 'Deleted in source' else 'Not yet in source' end            as message_name
+        , cast(null as string)                                                  as send_channel
+        , 'UNKNOWN'                                                             as message_purpose
+        , cast(null as string)                                                  as journey_stage
+        , cast(null as array<string>)                                           as tag_names
+        , cast(null as string)                                                  as subject_line
+        , cast(null as string)                                                  as preview_text
+        , cast(null as string)                                                  as from_label
+        , cast(null as string)                                                  as message_status
+        , cast(null as timestamp)                                               as scheduled_datetime_utc
+        , cast(null as timestamp)                                               as send_datetime_utc
+        , cast(null as boolean)                                                 as is_recipient_local_send
+        , cast(null as timestamp)                                               as median_delivery_datetime_utc
+        , case when me.message_type = 'SEND' then cast({{ unknown_member_key() }} as int) end as send_date_key
+        , cast(null as string)                                                  as send_date_basis
+        , cast(null as string)                                                  as send_strategy_method
+        , cast(null as boolean)                                                 as is_smart_sending
+        , cast(null as boolean)                                                 as is_utm_tracking_added
+        , cast(null as boolean)                                                 as is_archived
+        , false                                                                 as is_ab_test
+        , 0                                                                     as variant_count
+        , false                                                                 as is_internal_audience_only
+        , false                                                                 as is_test_send
+        , false                                                                 as exclude_from_reporting
+        , cast(null as string)                                                  as exclusion_reason
+        , cast(null as timestamp)                                               as message_created_datetime_utc
+        , cast(null as timestamp)                                               as message_updated_datetime_utc
+        , 'fact_marketing_event'                                                as record_source_table
+        , me.first_event_datetime_utc < current_timestamp() - interval {{ var('marketing_late_arriving_days') }} days
+                                                                                as is_source_deleted_flag
+        , me.first_event_datetime_utc >= current_timestamp() - interval {{ var('marketing_late_arriving_days') }} days
+                                                                                as is_late_arriving_flag
+        , {{ audit_columns() }}
+    from message_event me
+    left anti join known_message km
+        on km.marketing_message_key = me.marketing_message_key
+    left join known_flow kf
+        on kf.marketing_flow_key = xxhash64(me.flow_id)
 
 ),
 
@@ -299,7 +443,10 @@ unknown_member as (
         , cast(null as string)                         as message_status
         , cast(null as timestamp)                      as scheduled_datetime_utc
         , cast(null as timestamp)                      as send_datetime_utc
+        , cast(null as boolean)                        as is_recipient_local_send
+        , cast(null as timestamp)                      as median_delivery_datetime_utc
         , cast({{ unknown_member_key() }} as int)      as send_date_key
+        , cast(null as string)                         as send_date_basis
         , cast(null as string)                         as send_strategy_method
         , cast(null as boolean)                        as is_smart_sending
         , cast(null as boolean)                        as is_utm_tracking_added
@@ -313,11 +460,19 @@ unknown_member as (
         , cast(null as timestamp)                      as message_created_datetime_utc
         , cast(null as timestamp)                      as message_updated_datetime_utc
         , 'Manual Seed'                                as record_source_table
+        , false                                        as is_source_deleted_flag
+        , false                                        as is_late_arriving_flag
         , current_timestamp()                          as etl_insert_datetime
         , current_timestamp()                          as etl_update_datetime
 
 )
 
 select * from final
+{% if prior is not none %}
+union all
+select * from kept
+{% endif %}
+union all
+select * from inferred
 union all
 select * from unknown_member

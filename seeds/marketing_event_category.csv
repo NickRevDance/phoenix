@@ -1,0 +1,89 @@
+platform,metric_name,integration_name,event_category,owner_spec,marketing_channel_code,message_event_type,effective_from_date,effective_to_date,approved_by_role,approved_date,category_notes
+KLAVIYO,Received Email,,MESSAGE,EDW-109,EMAIL,received,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Opened Email,,MESSAGE,EDW-109,EMAIL,opened,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Clicked Email,,MESSAGE,EDW-109,EMAIL,clicked,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Bounced Email,,MESSAGE,EDW-109,EMAIL,bounced,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Dropped Email,,MESSAGE,EDW-109,EMAIL,failed,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Skipped Send,,MESSAGE,EDW-109,EMAIL,skipped,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Marked Email as Spam,,MESSAGE,EDW-109,EMAIL,spam_complaint,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Unsubscribed from Email Marketing,,MESSAGE,EDW-109,EMAIL,unsubscribed,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Clicked email to unsubscribe,,MESSAGE,EDW-109,EMAIL,unsubscribe_link_click,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Received Text Message,,MESSAGE,EDW-109,SMS,received,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Relayed Text Message,,MESSAGE,EDW-109,SMS,relayed,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Sent Text Message,,MESSAGE,EDW-109,SMS,inbound,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Clicked Text Message,,MESSAGE,EDW-109,SMS,clicked,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Received Automated Response Text Message,,MESSAGE,EDW-109,SMS,auto_response,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Unsubscribed from Text Messaging Marketing,,MESSAGE,EDW-109,SMS,unsubscribed,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Order Confirmation,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,The conversion metric
+KLAVIYO,Placed Order,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Ordered Product,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Fulfilled Order,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Cancelled Order,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Refunded Order,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Shipment Confirmation,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Order Status Date Change,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,SalesChange Confirmation,,ORDER,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Mirror of the same orders; not modeled
+KLAVIYO,Subscribed to List,,SUBSCRIPTION,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Unsubscribed from List,,SUBSCRIPTION,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Subscribed to Newsletter,,SUBSCRIPTION,EDW-109,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Subscribed to Email Marketing,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Manually Suppressed from Email Marketing,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Manually Unsuppressed from Email Marketing,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Bounce suppression added,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Bounce suppression removed,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Invalid Email suppression added,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Updated Email Preferences,,SUBSCRIPTION,EDW-109,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Subscribed to Text Messaging Marketing,,SUBSCRIPTION,EDW-109,SMS,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Subscribed to Text Messaging Transactional,,SUBSCRIPTION,EDW-109,SMS,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Unsubscribed from Text Messaging Transactional,,SUBSCRIPTION,EDW-109,SMS,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Registered for Energize,,EVENT_REGISTRATION,EDW-109,EVENT,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Registered as Vendor for Energize,,EVENT_REGISTRATION,EDW-109,EVENT,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Viewed Product,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Active on Site,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Started Checkout,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Added to Cart,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Form completed by profile,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Form viewed by profile,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Form submitted by profile,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Form clicked by profile,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Filled Out Form,,ONSITE,EDW-110,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,New Account Confirmation,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Account Application Submitted,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Account Application Approved,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Account Application Rejected,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,User Added to Account,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Studio Profile Updated,,ACCOUNT,EDW-111,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Loyalty Points Earned,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Loyalty Reward Earned,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Loyalty Points Expiring,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Loyalty Reward Expiring,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Loyalty Tier Changed,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,SiteVibes Points Expiring,,LOYALTY,PARKED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,RMA Acknowledgment,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,RMA Authorization,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly RMA Label,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Studio Merch Artwork Approved,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Custom Catalog Request,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Merged Profile,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Started Automation,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Ended Automation,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Fulfilled Automation,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Ticket Created,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Ticket Closed,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Call Forwarding Initiated,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Webhook Send Successful,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Received Email (MailChimp),,LEGACY,EXCLUDED,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,"Mailchimp history, 2018 to 2022"
+KLAVIYO,Opened Email (MailChimp),,LEGACY,EXCLUDED,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,"Mailchimp history, 2018 to 2022"
+KLAVIYO,Clicked Email (MailChimp),,LEGACY,EXCLUDED,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,"Mailchimp history, 2018 to 2022"
+KLAVIYO,Bounced Email (MailChimp),,LEGACY,EXCLUDED,EMAIL,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,"Mailchimp history, 2018 to 2022"
+KLAVIYO,Subscribed to List (MailChimp),,LEGACY,EXCLUDED,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,"Mailchimp history, 2018 to 2022"
+KLAVIYO,Nimbly Admin Account Created,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly Custom Product Approved,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly Custom Product Created,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly Custom Product Rejected,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly Setup Wizard Complete,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Nimbly Shop URL Verified,,OTHER,DOCUMENTED_ONLY,,,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,
+KLAVIYO,Failed to Deliver Text Message,,MESSAGE,EDW-109,SMS,failed,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,No events yet
+KLAVIYO,Received Push,,MESSAGE,EDW-109,PUSH,received,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Push is reserved; no events yet
+KLAVIYO,Opened Push,,MESSAGE,EDW-109,PUSH,opened,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Push is reserved; no events yet
+KLAVIYO,Bounced Push,,MESSAGE,EDW-109,PUSH,bounced,1900-01-01,9999-12-31,Gold Layer Owner,2026-12-07,Push is reserved; no events yet

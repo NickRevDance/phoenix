@@ -19,13 +19,6 @@ event as (
 
 ),
 
-account as (
-
-    select coalesce(max_by(ah.timezone, ah.observed_at), 'UTC') as account_timezone
-    from {{ ref('silver_klaviyo_account_history') }} ah
-
-),
-
 metric as (
 
     select m.*
@@ -62,11 +55,11 @@ resolved as (
         , m.message_event_type
         , m.message_channel
         , m.is_conversion_metric
-        , from_utc_timestamp(e.datetime, a.account_timezone)                    as event_datetime_local
+        , from_utc_timestamp(e.datetime, 'America/Chicago')                     as event_datetime_local  -- business date is Central for every account
+        , coalesce(cast(e.property_message_variation as string), cast(e._variation as string)) as message_variation_id
         , coalesce(e.campaign_id, e.attributed_campaign_id)                     as credited_campaign_id
         , coalesce(e.flow_message_id, e.attributed_flow_message_id)             as credited_flow_message_id
     from event e
-    cross join account a
     left join metric m
         on m.metric_id = e.metric_id
 
@@ -77,6 +70,7 @@ final as (
     select
           xxhash64(r.id)                                                        as marketing_event_key
         , 'Klaviyo'                                                             as source_system
+        , 'REVOLUTION'                                                          as platform_account
         , r.id                                                                  as event_id
         , r.uuid                                                                as event_uuid
         , xxhash64(r.metric_id)                                                 as marketing_event_type_key
@@ -86,7 +80,7 @@ final as (
         , r.message_event_type
         , coalesce(r.message_channel, lower(cast(r.property_channel as string))) as message_channel
         , coalesce(r.is_conversion_metric, false)                               as is_conversion_event
-        , xxhash64(r.person_id)                                                 as marketing_profile_key
+        , case when r.person_id is null then {{ unknown_member_key() }} else xxhash64(r.person_id) end as marketing_profile_key
         , r.person_id                                                           as profile_id
         , coalesce(dd.date_key, {{ unknown_member_key() }})                     as event_date_key
         , cast(r.event_datetime_local as date)                                  as event_date
@@ -104,6 +98,12 @@ final as (
             when r.credited_flow_message_id is not null then xxhash64(r.credited_flow_message_id)
             else {{ unknown_member_key() }}
           end                                                                   as marketing_message_key
+        -- variants exist on campaign sends only; a flow variation stays on -1
+        , case
+            when r.campaign_id is not null and r.message_variation_id is not null then xxhash64(r.message_variation_id)
+            else {{ unknown_member_key() }}
+          end                                                                   as marketing_message_variant_key
+        , r.message_variation_id
         , r.credited_campaign_id                                                as klaviyo_campaign_id
         , r.credited_flow_message_id                                            as flow_message_id
         , case
@@ -139,7 +139,8 @@ final as (
         , cast(r.property_utm_campaign as string)                                as utm_campaign
         , cast(r.property_utm_content as string)                                 as utm_content
         , cast(r.property_utm_term as string)                                    as utm_term
-        , cast(r.property_url as string)                                         as page_url
+        , regexp_replace(cast(r.property_url as string),
+              '[A-Za-z0-9._%+-]+(@|%(25)*40)[A-Za-z0-9.-]+[.][A-Za-z]{2,}', '[redacted]') as page_url
         , cast(r.property_form_id as string)                                     as form_id
         , cast(r.property_list_id as string)                                     as list_id
         , r._fivetran_synced                                                    as source_synced_datetime

@@ -1,23 +1,39 @@
+{{ config(materialized = 'view') }}
+
+-- Compatibility view over fact_message_performance_daily (EDW-113): one row per flow message per day, columns
+-- unchanged. Uniques are the day-distinct family. conversion_* is Klaviyo's claim, with no model or tier.
+
 with
-
-event as (
-
-    select e.*
-    from {{ ref('fact_marketing_event') }} e
-    where e.credited_message_type = 'flow'
-
-),
 
 counts as (
 
     select
-          e.marketing_message_key
-        , e.flow_message_id
-        , e.event_date
-        , e.event_date_key
-        , {{ klaviyo_message_counts('e') }}
-    from event e
-    group by e.marketing_message_key, e.flow_message_id, e.event_date, e.event_date_key
+          d.marketing_message_key
+        , dm.flow_message_id
+        , d.event_date
+        , d.event_date_key
+        , d.delivered + d.bounces                                               as recipients
+        , d.bounces
+        , d.hard_bounces
+        , d.failed
+        , d.skipped
+        , d.opens
+        , d.opens_unique_daily                                                  as opens_unique
+        , d.human_opens_unique_daily                                            as human_opens_unique
+        , d.clicks
+        , d.clicks_unique_daily                                                 as clicks_unique
+        , d.non_bot_clicks_unique_daily                                         as human_clicks_unique
+        , d.unsubscribes_unique_daily                                           as unsubscribes
+        , d.spam_complaints_unique_daily                                        as spam_complaints
+        , d.klaviyo_claimed_conversions                                         as conversions
+        , d.klaviyo_claimed_converters_daily                                    as conversion_uniques
+        , d.klaviyo_claimed_value                                               as conversion_value
+        , d.etl_insert_datetime
+        , d.etl_update_datetime
+    from {{ ref('fact_message_performance_daily') }} d
+    inner join {{ ref('dim_marketing_message') }} dm
+        on dm.marketing_message_key = d.marketing_message_key
+    where d.message_type = 'FLOW_MESSAGE'
 
 ),
 
@@ -38,6 +54,7 @@ flow_message as (
         on f.marketing_flow_key = m.marketing_flow_key
         and f.version_number = 1
     where m.message_type = 'FLOW_MESSAGE'
+      and m.record_source_table <> 'fact_marketing_event'  -- not the inferred members
 
 ),
 
@@ -73,7 +90,8 @@ final as (
         , m.conversion_uniques
         , m.conversion_value
         , {{ klaviyo_message_rates('m') }}
-        , {{ audit_columns() }}
+        , m.etl_insert_datetime
+        , m.etl_update_datetime
     from counts m
     left join flow_message fm
         on fm.marketing_message_key = m.marketing_message_key
