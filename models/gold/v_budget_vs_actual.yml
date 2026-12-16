@@ -9,6 +9,8 @@ models:
       margin at D365 posted cost (I6) with its net sales denominator. A total-company budget compares to actuals
       over all channels on sales_channel_key 0. Actual-only summary classes appear with a zero budget, so
       actuals tie to the sales view. Actuals are NULL for months not yet started. Variance is actual less budget.
+      EDW-217: actuals on the DTC_CUSTOM channel are moved onto the budget class 2Die4 DTC, the class of the
+      2Die4 Custom item, which is not in DIM_PRODUCT; class totals still add to the total.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:

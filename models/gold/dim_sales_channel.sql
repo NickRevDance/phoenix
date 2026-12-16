@@ -1,6 +1,20 @@
 {{ config(materialized = 'table') }}
 
-with sales_channel_base as (
+with seed_business_channel as (
+
+    -- EDW-217 (spec v1.3): business_channel is a seed column that silver_stage_dim_sales_channel does
+    -- not carry, so it is read from the seed here, one row per channel_code (the seed's key). If the
+    -- stage model carries the column later, read it from there and drop this CTE.
+    select
+
+          trim(sc.channel_code)                   as channel_code
+        , nullif(trim(sc.business_channel), '')   as business_channel
+
+    from {{ ref('sales_channel') }} sc
+
+),
+
+sales_channel_base as (
 
     select
 
@@ -18,8 +32,11 @@ with sales_channel_base as (
         , s.channel_status
         , s.channel_start_date
         , s.sort_order
+        , bc.business_channel
 
     from {{ ref('silver_stage_dim_sales_channel') }} s
+    left join seed_business_channel bc
+        on bc.channel_code = s.channel_code
 
 ),
 
@@ -37,13 +54,15 @@ business_channels as (
         , b.channel_short_name
         , b.channel_description
 
+        , b.business_channel  -- v1.3 (EDW-217) new, seed-sourced: who the channel sells to (B2B, DTC, Internal). The top-level grouping; channel_type below says how the order arrived
         , case
             when startswith(b.channel_code, 'BC_')     then 'Ecommerce'
             when startswith(b.channel_code, 'CALL_')   then 'Call Center'
             when startswith(b.channel_code, 'NIMBLY_') then 'B2B Direct'
             when startswith(b.channel_code, 'B2B_')    then 'B2B Direct'
+            when startswith(b.channel_code, 'DTC_')    then 'DTC'
             when b.channel_code = 'INTERNAL'           then 'Internal'
-          end as channel_type  -- derived from channel_code prefix per spec Section 8 (v1.1 adds NIMBLY_* -> B2B Direct)
+          end as channel_type  -- derived from channel_code prefix per spec Section 8 (v1.1 adds NIMBLY_* -> B2B Direct; v1.3 adds DTC_* -> DTC, EDW-217)
         , b.channel_subtype  -- seed-sourced per spec Section 6; S2C/S2S on the Nimbly rows only, NULL elsewhere
 
         , b.storefront_code
@@ -53,7 +72,7 @@ business_channels as (
 
         , case
             when b.channel_code = 'BC_CA' then 'CA'
-            else 'US'  -- BC_US/BC_TT/CALL_CTR/NIMBLY_*/B2B_DIRECT/INTERNAL are all US per spec Section 8
+            else 'US'  -- BC_US/BC_TT/CALL_CTR/NIMBLY_*/B2B_DIRECT/DTC_*/INTERNAL are all US per spec Section 8
           end as country_code
         , cast(null as bigint) as country_key  -- Source once available: lookup against DIM_COUNTRY once built -- DIM_COUNTRY doesn't exist in this project yet
         , case
@@ -101,6 +120,7 @@ reserved_members as (
         , 'Unknown Channel'      as channel_name
         , 'Unknown'              as channel_short_name
         , 'Reserved member for orders whose origin is blank or not in the crosswalk.' as channel_description
+        , 'Reserved'             as business_channel
         , 'Reserved'             as channel_type
         , cast(null as string)   as channel_subtype
         , cast(null as string)   as storefront_code
@@ -136,6 +156,7 @@ reserved_members as (
         , 'Not Applicable'       as channel_name
         , 'N/A'                  as channel_short_name
         , 'Reserved member for rows where channel does not apply.' as channel_description
+        , 'Reserved'             as business_channel
         , 'Reserved'             as channel_type
         , cast(null as string)   as channel_subtype
         , cast(null as string)   as storefront_code
@@ -182,6 +203,7 @@ final as (
               "coalesce(u.channel_name, '')",
               "coalesce(u.channel_short_name, '')",
               "coalesce(u.channel_description, '')",
+              "coalesce(u.business_channel, '')",
               "coalesce(u.channel_type, '')",
               "coalesce(u.channel_subtype, '')",
               "coalesce(u.storefront_code, '')",
