@@ -1,0 +1,565 @@
+version: 2
+
+# EDW-114 PR B (Digital Events, Sessions and Order Link spec v1.3, Sections 6 to 8). The new tests run at warn for the first
+# build; the contact data test (assert_digital_no_contact_data) runs at error from the start.
+
+models:
+  - name: fact_digital_event
+    description: >
+      One row per digital event: GA4 events and Klaviyo onsite events, a view over fact_digital_event_ga4 and fact_digital_event_klaviyo. The two sources see overlapping activity, so no measure sums across source_system.
+    columns:
+      - name: digital_event_key
+        description: >
+          GA4: the silver key. Klaviyo: xxhash64('Klaviyo', platform_account, event_id).
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: source_system
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['GA4', 'Klaviyo']
+              config:
+                severity: warn
+      - name: platform_account
+        description: >
+          Property code on GA4 rows; Klaviyo account on Klaviyo rows.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: marketing_event_key
+        description: >
+          Klaviyo rows: the event's key on fact_marketing_event.
+      - name: digital_property_key
+        description: >
+          -1 on a Klaviyo event with no storefront URL.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_property')
+                field: digital_property_key
+              config:
+                severity: warn
+      - name: digital_event_type_key
+        description: >
+          -1 UNCLASSIFIED when the source name has no map row.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_event_type')
+                field: digital_event_type_key
+              config:
+                severity: warn
+      - name: event_date
+        description: >
+          Central calendar day of event_datetime_utc.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: event_date_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+              config:
+                severity: warn
+      - name: digital_session_key
+        description: >
+          xxhash64(property_code, user_pseudo_id, ga_session_id). -1 on Klaviyo rows and on GA4 events sent without analytics consent.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: digital_visitor_key
+        description: >
+          Per property: the sites set separate cookies.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: is_consent_denied_flag
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: marketing_profile_key
+        description: >
+          Klaviyo rows only; -1 on GA4.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_profile')
+                field: marketing_profile_key
+              config:
+                severity: warn
+      - name: customer_key
+        description: >
+          Klaviyo rows: the profile's customer. -1 on GA4, whose events carry no known customer.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: traffic_source_key
+        description: >
+          The session's source on every event of a GA4 session. 0 on a Klaviyo event with no UTM value.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_traffic_source')
+                field: traffic_source_key
+              config:
+                severity: warn
+      - name: page_path
+        description: >
+          Lower case, no query string, one trailing slash; equal to product_url_key by construction.
+      - name: page_type
+        description: >
+          As of the event's last night inside the lookback. UNKNOWN when there is no URL or it does not parse.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['HOME', 'CATEGORY', 'PRODUCT', 'SEARCH', 'CART', 'CHECKOUT', 'ORDER_CONFIRMATION', 'ACCOUNT', 'ACCOUNT_APPLICATION', 'ACCOUNT_APPLICATION_CONFIRMATION', 'CONTENT', 'CATALOG', 'OFF_SITE', 'UNKNOWN']
+              config:
+                severity: warn
+      - name: search_term
+        description: >
+          Search events only. Replaced whole by [redacted] when it holds an email.
+      - name: bigcommerce_product_key
+        description: >
+          xxhash64(store_code, product id) on product view, add to cart and remove from cart; -1 otherwise.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: product_key
+        description: >
+          DIM_PRODUCT row of the variant added or removed. '0' when the event names no variant; '-1' when its item id matches no product.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: product_resolution_method
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['PRODUCT_SKU', 'VARIANT_SKU', 'PAGE_URL', 'NONE']
+              config:
+                severity: warn
+      - name: event_value
+        description: >
+          The source's own value, in currency_code. Not order value.
+      - name: digital_order_key
+        description: >
+          Purchase events with a transaction id: the fact_digital_order row. -1 otherwise.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('fact_digital_order')
+                field: digital_order_key
+              config:
+                severity: warn
+                where: "digital_order_key <> -1"
+
+  - name: fact_digital_event_ga4
+    description: >
+      GA4 rows of fact_digital_event, merged. Each run rewrites the last digital_event_lookback_days per property; older rows are frozen. Read fact_digital_event instead.
+    columns:
+      - name: digital_event_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+
+  - name: fact_digital_event_klaviyo
+    description: >
+      Klaviyo onsite rows of fact_digital_event, replaced at each build. Read fact_digital_event instead.
+    columns:
+      - name: digital_event_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+
+  - name: dim_digital_traffic_source
+    description: >
+      One row per source account, source, medium, campaign value and GA4 channel group seen, plus 0 NO_TRAFFIC_SOURCE and -1 UNKNOWN. Marketing channel, campaign and message are resolved here at each build, so a rule or alias fix restates every reader.
+    columns:
+      - name: traffic_source_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: source
+        description: >
+          Lower-cased and trimmed; (not set) when missing. The same holds for medium and campaign_value.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: campaign_value_display
+        description: >
+          campaign_value in its most frequent original casing.
+      - name: marketing_channel_key
+        description: >
+          First matching rule of ref_digital_channel_rule; -1 when none matches.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+              config:
+                severity: warn
+      - name: campaign_key
+        description: >
+          0 when there is no campaign value; -1 when the value does not resolve to one campaign.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('v_dim_campaign_current')
+                field: campaign_key
+              config:
+                severity: warn
+      - name: campaign_link_method
+        description: >
+          MESSAGE_NAME for a Klaviyo message name, the bridge's link method for a UTM value, else NO_CAMPAIGN_VALUE, AMBIGUOUS or UNRESOLVED.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: marketing_message_key
+        description: >
+          Filled only when one message carries the name.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_message')
+                field: marketing_message_key
+              config:
+                severity: warn
+      - name: tagging_status
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['UNTAGGED', 'TAGGED_NO_CAMPAIGN', 'TAGGED_RESOLVED', 'TAGGED_UNRESOLVED']
+              config:
+                severity: warn
+      - name: utm_audience_type
+        description: >
+          NULL until DIM_CAMPAIGN build item 3, as are utm_launch_date and is_utm_full_pattern.
+      - name: is_pre_register
+        description: >
+          From the campaign bridge; NULL where the value has no bridge row.
+
+  - name: fact_digital_session_base
+    description: >
+      One row per GA4 session with every session column except channel, campaign and order values. fact_digital_order and fact_digital_session both read it, which keeps them out of a cycle. Read fact_digital_session instead.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: fact_digital_session_base_stage_flags_follow_instrumentation
+          arguments:
+            expression: "(has_product_list_view_flag is null) = (not is_ecommerce_instrumented_flag) and (has_product_view_flag is null) = (not is_ecommerce_instrumented_flag) and (has_add_to_cart_flag is null) = (not is_ecommerce_instrumented_flag) and (has_view_cart_flag is null) = (not is_ecommerce_instrumented_flag) and (has_begin_checkout_flag is null) = (not is_ecommerce_instrumented_flag) and (has_add_shipping_info_flag is null) = (not is_ecommerce_instrumented_flag) and (has_add_payment_info_flag is null) = (not is_ecommerce_instrumented_flag) and (has_purchase_flag is null) = (not is_ecommerce_instrumented_flag)"
+          config:
+            severity: warn
+    columns:
+      - name: digital_session_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+
+  - name: fact_digital_session
+    description: >
+      One row per GA4 session per property, rebuilt at each run. Order values are repeated on fact_digital_order: a measure sums one or the other, never both.
+    columns:
+      - name: digital_session_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: digital_property_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_property')
+                field: digital_property_key
+              config:
+                severity: warn
+      - name: session_date
+        description: >
+          Central day of the session's first event.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: session_date_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+              config:
+                severity: warn
+      - name: session_scope
+        description: >
+          STOREFRONT when any event is on a storefront host, CATALOG_ONLY when the only pages are online catalogs, else OTHER. The certified views read STOREFRONT.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['STOREFRONT', 'CATALOG_ONLY', 'OTHER']
+              config:
+                severity: warn
+      - name: traffic_source_key
+        description: >
+          From the session's first event.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_traffic_source')
+                field: traffic_source_key
+              config:
+                severity: warn
+      - name: marketing_channel_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_key
+              config:
+                severity: warn
+      - name: campaign_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('v_dim_campaign_current')
+                field: campaign_key
+              config:
+                severity: warn
+      - name: landing_page_type
+        description: >
+          Page type of the session's earliest page view; UNKNOWN when it has none.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['HOME', 'CATEGORY', 'PRODUCT', 'SEARCH', 'CART', 'CHECKOUT', 'ORDER_CONFIRMATION', 'ACCOUNT', 'ACCOUNT_APPLICATION', 'ACCOUNT_APPLICATION_CONFIRMATION', 'CONTENT', 'CATALOG', 'OFF_SITE', 'UNKNOWN']
+              config:
+                severity: warn
+      - name: is_engaged_session_flag
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: has_product_view_flag
+        description: >
+          NULL, not false, on a property that sends no ecommerce events. The same holds for the other stage flags, counts and order columns.
+      - name: has_search_flag
+        description: >
+          Either search event type. NULL on a property that sends no search event.
+      - name: linked_sale_order_count
+        description: >
+          Linked web checkout sale orders. The order values below cover these orders only.
+      - name: customer_key
+        description: >
+          D365 customer of the session's first linked order; -1 when none.
+      - name: bigcommerce_customer_key
+        description: >
+          Storefront customer of the session's first linked order; -1 when none.
+      - name: ga4_reported_revenue_usd
+        description: >
+          GA4's own revenue for the session's transactions. A platform value, never order value.
+
+  - name: fact_digital_order
+    description: >
+      One row per GA4 purchase transaction, linked to its storefront order and D365 outcome. The earliest purchase event owns the transaction and its session.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: fact_digital_order_matched_has_storefront_order
+          arguments:
+            expression: "(order_match_status = 'MATCHED') = (bigcommerce_order_key <> -1)"
+          config:
+            severity: warn
+    columns:
+      - name: digital_order_key
+        description: >
+          xxhash64(property_code, ga4_transaction_id).
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: ga4_transaction_id
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: digital_session_key
+        description: >
+          -1 when the purchase was sent without analytics consent.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('fact_digital_session_base')
+                field: digital_session_key
+              config:
+                severity: warn
+                where: "digital_session_key <> -1"
+      - name: traffic_source_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_digital_traffic_source')
+                field: traffic_source_key
+              config:
+                severity: warn
+      - name: campaign_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('v_dim_campaign_current')
+                field: campaign_key
+              config:
+                severity: warn
+      - name: order_match_status
+        description: >
+          PENDING: later than the store's newest order in fact_web_order less 3 days. NO_STOREFRONT_ORDER: not found once the storefront data is past that.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['MATCHED', 'PENDING', 'NO_STOREFRONT_ORDER']
+              config:
+                severity: warn
+      - name: bigcommerce_order_key
+        description: >
+          -1 when not matched.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - unique:
+              config:
+                severity: warn
+                where: "bigcommerce_order_key <> -1"
+          - relationships:
+              arguments:
+                to: ref('fact_web_order')
+                field: bigcommerce_order_key
+              config:
+                severity: warn
+                where: "bigcommerce_order_key <> -1"
+      - name: order_date_key
+        description: >
+          The storefront order's date, or the purchase date when not matched.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+              config:
+                severity: warn
+      - name: is_first_web_checkout_flag
+        description: >
+          The customer's first order of any kind until EDW-220 PR B makes it the first web checkout.
+      - name: customer_key
+        description: >
+          D365 customer of the linked order; -1 when none.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: bigcommerce_customer_key
+        description: >
+          Storefront customer row.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: ga4_reported_revenue_usd
+        description: >
+          GA4's own revenue. A platform value, never order value.
+      - name: invoice_status
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['NOT_APPLICABLE', 'NOT_INVOICED', 'PART_INVOICED', 'INVOICED']
+              config:
+                severity: warn
