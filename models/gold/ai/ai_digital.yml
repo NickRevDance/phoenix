@@ -1,0 +1,969 @@
+version: 2
+
+models:
+  - name: ai_dim_digital_property
+    description: "One row per GA4 property (website), plus -1 Unknown. Flags say what each site sends: Canada sends no ecommerce or search events. Same rows as gold dim_digital_property; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: digital_property_key
+        data_type: bigint
+        description: "xxhash64(property_code); -1 unknown."
+      - name: property_code
+        data_type: string
+        description: "US, CA or 2D4. The platform_account of GA4 rows."
+      - name: property_name
+        data_type: string
+        description: "Property name."
+      - name: source_system
+        data_type: string
+        description: "Always 'GA4'."
+      - name: store_code
+        data_type: string
+        description: "Storefront behind the property; joins store_code on the web tables."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the store."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: storefront_host
+        data_type: string
+        description: "Website host."
+      - name: klaviyo_platform_account
+        data_type: string
+        description: "Klaviyo account that serves the site."
+      - name: property_time_zone
+        data_type: string
+        description: "Reporting time zone set in GA4."
+      - name: currency_code
+        data_type: string
+        description: "Reporting currency set in GA4; NULL until confirmed."
+      - name: is_ecommerce_instrumented_flag
+        data_type: boolean
+        description: "False when the site sends no ecommerce events; its funnel columns are NULL, not zero."
+      - name: is_search_instrumented_flag
+        data_type: boolean
+        description: "False when the site sends no search events."
+      - name: is_consent_mode_flag
+        data_type: boolean
+        description: "True when the site runs consent mode, so some events carry no visitor or session."
+      - name: export_start_date
+        data_type: date
+        description: "First day of GA4 data."
+      - name: reporting_start_date
+        data_type: date
+        description: "Use the property from this date. 2D4 holds test traffic before it."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_dim_digital_event_type
+    description: "Governed type of each digital event, plus -1 Unclassified. Same rows as gold dim_digital_event_type; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: digital_event_type_key
+        data_type: bigint
+        description: "xxhash64(digital_event_type_code); -1 unclassified."
+      - name: digital_event_type_code
+        data_type: string
+        description: "PAGE_VIEW, PRODUCT_VIEW, ADD_TO_CART, PURCHASE and so on."
+      - name: digital_event_type_name
+        data_type: string
+        description: "Display name."
+      - name: event_group
+        data_type: string
+        description: "SESSION, PAGE, SEARCH, PRODUCT, CART, CHECKOUT, PURCHASE, ENGAGEMENT, FORM, CATALOG or OTHER."
+      - name: funnel_stage
+        data_type: string
+        description: "Funnel stage; NULL when the type is not a stage."
+      - name: funnel_stage_order
+        data_type: int
+        description: "Order of the stage."
+      - name: is_ecommerce_event_flag
+        data_type: boolean
+        description: "True when the type exists only where a store sends ecommerce events."
+      - name: sort_order
+        data_type: int
+        description: "Display order."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_dim_digital_traffic_source
+    description: "One row per account, source, medium, campaign value and GA4 channel group seen, plus 0 No traffic source and -1 Unknown. Holds the governed channel and campaign behind each combination. Same rows as gold dim_digital_traffic_source; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: traffic_source_key
+        data_type: bigint
+        description: "Traffic source key; 0 no traffic source, -1 unknown."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code, or the Klaviyo account on Klaviyo rows."
+      - name: source
+        data_type: string
+        description: "Lower-cased source; (not set) when missing."
+      - name: medium
+        data_type: string
+        description: "Lower-cased medium; (not set) when missing."
+      - name: campaign_value
+        data_type: string
+        description: "Lower-cased UTM campaign value. The tag on the link, not the governed campaign."
+      - name: campaign_value_display
+        data_type: string
+        description: "campaign_value in its original casing."
+      - name: ga4_default_channel_group
+        data_type: string
+        description: "GA4's own channel grouping. Use marketing_channel_key for reporting."
+      - name: marketing_channel_key
+        data_type: bigint
+        description: "dim_marketing_channel key; -1 when no rule matches."
+      - name: marketing_channel_code
+        data_type: string
+        description: "Channel code."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key; 0 when there is no campaign value, -1 when it does not resolve."
+      - name: campaign_id
+        data_type: string
+        description: "Governed campaign id."
+      - name: campaign_link_method
+        data_type: string
+        description: "How the campaign was resolved."
+      - name: marketing_message_key
+        data_type: bigint
+        description: "dim_marketing_message key when one Klaviyo message carries the name; else -1."
+      - name: paid_platform
+        data_type: string
+        description: "Ad platform the campaign value belongs to, when one does."
+      - name: tagging_status
+        data_type: string
+        description: "UNTAGGED, TAGGED_NO_CAMPAIGN, TAGGED_RESOLVED or TAGGED_UNRESOLVED."
+      - name: first_seen_date
+        data_type: date
+        description: "First day seen."
+      - name: last_seen_date
+        data_type: date
+        description: "Last day seen."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_dim_marketing_channel
+    description: "Governed marketing channels, plus -1 Unknown. The channel of a session is resolved by rule, not taken from GA4's own grouping. Same rows as gold dim_marketing_channel; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: marketing_channel_key
+        data_type: bigint
+        description: "Channel key; -1 unknown."
+      - name: marketing_channel_code
+        data_type: string
+        description: "EMAIL, PAID_SOCIAL, ORGANIC_SEARCH, DIRECT and so on."
+      - name: marketing_channel_name
+        data_type: string
+        description: "Display name."
+      - name: channel_group
+        data_type: string
+        description: "OWNED, PAID, EARNED, EVENT or DIRECT."
+      - name: is_paid
+        data_type: boolean
+        description: "Paid channel."
+      - name: sort_order
+        data_type: int
+        description: "Display order."
+      - name: source_system
+        data_type: string
+        description: "Source of the row."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_fact_digital_session
+    description: "One row per GA4 session. Starts December 1, 2026. Filter session_scope = 'STOREFRONT' and session_date >= dim_digital_property.reporting_start_date to match reported totals. Order values repeat fact_digital_order: sum one or the other, never both. Same rows as gold fact_digital_session; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: digital_session_key
+        data_type: bigint
+        description: "Session key."
+      - name: source_system
+        data_type: string
+        description: "Always 'GA4'."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code: US, CA or 2D4."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: digital_property_key
+        data_type: bigint
+        description: "dim_digital_property key."
+      - name: store_code
+        data_type: string
+        description: "Storefront of the property."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the store."
+      - name: digital_visitor_key
+        data_type: bigint
+        description: "Browser-level visitor, per website. Count distinct for visitors; never add visitor counts across days."
+      - name: ga_session_number
+        data_type: int
+        description: "The visitor's visit number."
+      - name: is_new_visitor_flag
+        data_type: boolean
+        description: "First visit."
+      - name: session_date
+        data_type: date
+        description: "Central day of the first event."
+      - name: session_date_key
+        data_type: int
+        description: "dim_date key of session_date."
+      - name: session_start_datetime_utc
+        data_type: timestamp
+        description: "First event (UTC)."
+      - name: session_end_datetime_utc
+        data_type: timestamp
+        description: "Last event (UTC)."
+      - name: session_duration_seconds
+        data_type: int
+        description: "First event to last event."
+      - name: is_multi_day_session_flag
+        data_type: boolean
+        description: "Session ran past midnight."
+      - name: session_scope
+        data_type: string
+        description: "STOREFRONT, CATALOG_ONLY (online catalogs) or OTHER."
+      - name: traffic_source_key
+        data_type: bigint
+        description: "dim_digital_traffic_source key."
+      - name: marketing_channel_key
+        data_type: bigint
+        description: "dim_marketing_channel key."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key; 0 no campaign value, -1 unresolved."
+      - name: marketing_message_key
+        data_type: bigint
+        description: "dim_marketing_message key when the session came from one Klaviyo message; else -1."
+      - name: session_source
+        data_type: string
+        description: "Source as GA4 sent it."
+      - name: session_medium
+        data_type: string
+        description: "Medium as GA4 sent it."
+      - name: session_campaign_value
+        data_type: string
+        description: "UTM campaign value as sent."
+      - name: ga4_default_channel_group
+        data_type: string
+        description: "GA4's own channel grouping."
+      - name: session_manual_campaign_id
+        data_type: string
+        description: "UTM id, when tagged."
+      - name: session_content
+        data_type: string
+        description: "UTM content."
+      - name: session_term
+        data_type: string
+        description: "UTM term."
+      - name: landing_page_host
+        data_type: string
+        description: "Host of the first page view."
+      - name: landing_page_path
+        data_type: string
+        description: "Path of the first page view: lower case, no query string, one trailing slash."
+      - name: landing_page_type
+        data_type: string
+        description: "HOME, CATEGORY, PRODUCT and so on; UNKNOWN when the session has no page view."
+      - name: landing_web_product_key
+        data_type: bigint
+        description: "Storefront product landed on; -1 when not a product page."
+      - name: device_category
+        data_type: string
+        description: "desktop, mobile or tablet."
+      - name: device_operating_system
+        data_type: string
+        description: "Operating system."
+      - name: device_browser
+        data_type: string
+        description: "Browser."
+      - name: geo_country
+        data_type: string
+        description: "Country."
+      - name: geo_region
+        data_type: string
+        description: "Region."
+      - name: is_engaged_session_flag
+        data_type: boolean
+        description: "GA4's engaged session flag."
+      - name: engagement_time_seconds
+        data_type: decimal(18,3)
+        description: "Time the page was in focus."
+      - name: event_count
+        data_type: int
+        description: "Events in the session."
+      - name: page_view_count
+        data_type: int
+        description: "Page views."
+      - name: has_product_list_view_flag
+        data_type: boolean
+        description: "Session has a product list view event. NULL when the site sends no ecommerce events."
+      - name: has_product_view_flag
+        data_type: boolean
+        description: "Session has a product view event. NULL when the site sends no ecommerce events."
+      - name: has_add_to_cart_flag
+        data_type: boolean
+        description: "Session has a add to cart event. NULL when the site sends no ecommerce events."
+      - name: has_view_cart_flag
+        data_type: boolean
+        description: "Session has a view cart event. NULL when the site sends no ecommerce events."
+      - name: has_begin_checkout_flag
+        data_type: boolean
+        description: "Session has a begin checkout event. NULL when the site sends no ecommerce events."
+      - name: has_add_shipping_info_flag
+        data_type: boolean
+        description: "Session has a add shipping info event. NULL when the site sends no ecommerce events."
+      - name: has_add_payment_info_flag
+        data_type: boolean
+        description: "Session has a add payment info event. NULL when the site sends no ecommerce events."
+      - name: has_purchase_flag
+        data_type: boolean
+        description: "Session has a purchase event. NULL when the site sends no ecommerce events."
+      - name: has_search_flag
+        data_type: boolean
+        description: "Session has a site search. NULL when the site sends no search events."
+      - name: search_count
+        data_type: int
+        description: "Site searches."
+      - name: product_view_count
+        data_type: int
+        description: "Product view events."
+      - name: products_viewed_count
+        data_type: int
+        description: "Distinct storefront products viewed."
+      - name: add_to_cart_count
+        data_type: int
+        description: "Add to cart events, one per variant added."
+      - name: catalog_page_view_count
+        data_type: int
+        description: "Online catalog page turns."
+      - name: product_page_view_count
+        data_type: int
+        description: "Page views of type PRODUCT."
+      - name: category_page_view_count
+        data_type: int
+        description: "Page views of type CATEGORY."
+      - name: cart_page_view_count
+        data_type: int
+        description: "Page views of type CART."
+      - name: checkout_page_view_count
+        data_type: int
+        description: "Page views of type CHECKOUT."
+      - name: order_confirmation_page_view_count
+        data_type: int
+        description: "Page views of type ORDER_CONFIRMATION."
+      - name: account_application_page_view_count
+        data_type: int
+        description: "Page views of type ACCOUNT_APPLICATION."
+      - name: account_application_confirmation_page_view_count
+        data_type: int
+        description: "Page views of type ACCOUNT_APPLICATION_CONFIRMATION."
+      - name: linked_order_count
+        data_type: int
+        description: "Storefront orders the session placed, cancelled ones included."
+      - name: linked_sale_order_count
+        data_type: int
+        description: "Of those, web checkout sale orders. The order values cover these."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the D365 customer on the session's first linked order; -1 when none."
+      - name: web_customer_key
+        data_type: bigint
+        description: "dim_customer key of the storefront account on that order, as customer_key on fact_web_order; -1 when none."
+      - name: ga4_linked_net_merchandise_usd
+        data_type: decimal(38,6)
+        description: "Storefront net merchandise on the linked sale orders."
+      - name: ga4_linked_invoiced_net_sales_usd
+        data_type: decimal(38,6)
+        description: "D365 invoiced net sales on the same orders."
+      - name: ga4_linked_return_value_usd
+        data_type: decimal(38,6)
+        description: "Invoiced returns linked to those orders."
+      - name: ga4_reported_revenue_usd
+        data_type: decimal(38,6)
+        description: "GA4's own revenue figure. Not order value."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_fact_digital_event
+    description: "One row per digital event: GA4 from December 1, 2026, and Klaviyo onsite events. The two sources see the same shoppers, so always filter or group by source_system. Klaviyo rows are also on fact_marketing_event. Same rows as gold fact_digital_event; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: digital_event_key
+        data_type: bigint
+        description: "Event key."
+      - name: source_system
+        data_type: string
+        description: "GA4 or Klaviyo. Never sum across the two."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code, or the Klaviyo account."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: source_event_id
+        data_type: string
+        description: "Klaviyo event id. NULL on GA4 rows, which have none."
+      - name: marketing_event_key
+        data_type: bigint
+        description: "Klaviyo rows: fact_marketing_event key."
+      - name: digital_property_key
+        data_type: bigint
+        description: "dim_digital_property key; -1 on a Klaviyo event with no storefront URL."
+      - name: store_code
+        data_type: string
+        description: "Storefront."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the store."
+      - name: digital_event_type_key
+        data_type: bigint
+        description: "dim_digital_event_type key."
+      - name: digital_event_type_code
+        data_type: string
+        description: "Governed event type."
+      - name: source_event_name
+        data_type: string
+        description: "Event or metric name as the platform sent it."
+      - name: event_date
+        data_type: date
+        description: "Central day of the event."
+      - name: event_date_key
+        data_type: int
+        description: "dim_date key of event_date."
+      - name: event_datetime_utc
+        data_type: timestamp
+        description: "Event time (UTC)."
+      - name: digital_session_key
+        data_type: bigint
+        description: "fact_digital_session key; -1 on Klaviyo rows and events sent without consent."
+      - name: digital_visitor_key
+        data_type: bigint
+        description: "Browser-level visitor, per website; -1 as above."
+      - name: ga_session_number
+        data_type: int
+        description: "The visitor's visit number."
+      - name: is_consent_denied_flag
+        data_type: boolean
+        description: "Sent without analytics consent, so it has no visitor or session."
+      - name: is_entrance_flag
+        data_type: boolean
+        description: "Page view that opened the session."
+      - name: marketing_profile_key
+        data_type: bigint
+        description: "Klaviyo rows: dim_marketing_profile key; -1 on GA4."
+      - name: customer_key
+        data_type: bigint
+        description: "Klaviyo rows: dim_customer key; -1 when unresolved and on GA4 rows."
+      - name: traffic_source_key
+        data_type: bigint
+        description: "dim_digital_traffic_source key."
+      - name: page_host
+        data_type: string
+        description: "Host."
+      - name: page_path
+        data_type: string
+        description: "Path: lower case, no query string, one trailing slash. Equals product_url_key on dim_product_listing for product pages."
+      - name: page_type
+        data_type: string
+        description: "HOME, CATEGORY, PRODUCT, SEARCH, CART, CHECKOUT and so on."
+      - name: is_storefront_host_flag
+        data_type: boolean
+        description: "Event is on the storefront site."
+      - name: search_term
+        data_type: string
+        description: "Site search term, lower case."
+      - name: link_domain
+        data_type: string
+        description: "Outbound clicks: the domain clicked through to."
+      - name: form_id
+        data_type: string
+        description: "Form events: the form."
+      - name: catalog_document_id
+        data_type: string
+        description: "Online catalog page turns: the catalog."
+      - name: catalog_page_number
+        data_type: int
+        description: "Online catalog page turns: the page."
+      - name: web_product_key
+        data_type: bigint
+        description: "Storefront product on product view and cart events, xxhash64(store_code, bigcommerce_product_id); -1 otherwise."
+      - name: product_key
+        data_type: string
+        description: "Variant added or removed, as product_key on dim_product_listing; '0' when the event names no variant."
+      - name: product_resolution_method
+        data_type: string
+        description: "How the product was found: PRODUCT_SKU, VARIANT_SKU, PAGE_URL or NONE."
+      - name: source_item_id
+        data_type: string
+        description: "First item id as GA4 sent it."
+      - name: item_list_name
+        data_type: string
+        description: "Product list views: the list."
+      - name: item_count
+        data_type: int
+        description: "Items on the event."
+      - name: item_quantity
+        data_type: bigint
+        description: "Summed item quantity."
+      - name: event_value
+        data_type: decimal(38,6)
+        description: "The platform's own value, in currency_code. Not order value."
+      - name: currency_code
+        data_type: string
+        description: "Currency of event_value."
+      - name: ga4_transaction_id
+        data_type: string
+        description: "Purchase events: the storefront order number."
+      - name: digital_order_key
+        data_type: bigint
+        description: "Purchase events: fact_digital_order key; -1 otherwise."
+      - name: engagement_time_msec
+        data_type: bigint
+        description: "Milliseconds of focus since the previous event."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_fact_digital_order
+    description: "One row per GA4 purchase, linked to its storefront order and D365 outcome. GA4 sees about 96 percent of US web checkout orders, so this is not the order book: count orders on fact_web_order. Same rows as gold fact_digital_order; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: digital_order_key
+        data_type: bigint
+        description: "Transaction key."
+      - name: source_system
+        data_type: string
+        description: "Always 'GA4'."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: digital_property_key
+        data_type: bigint
+        description: "dim_digital_property key."
+      - name: store_code
+        data_type: string
+        description: "Storefront."
+      - name: ga4_transaction_id
+        data_type: string
+        description: "Storefront order number as GA4 sent it."
+      - name: attribution_model
+        data_type: string
+        description: "Always GA4_SESSION_LAST_CLICK."
+      - name: purchase_event_key
+        data_type: bigint
+        description: "fact_digital_event key of the purchase."
+      - name: purchase_event_count
+        data_type: int
+        description: "Purchase events sent for the transaction."
+      - name: digital_session_key
+        data_type: bigint
+        description: "fact_digital_session key; -1 when sent without consent."
+      - name: digital_visitor_key
+        data_type: bigint
+        description: "Browser-level visitor."
+      - name: purchase_date
+        data_type: date
+        description: "Central day of the purchase event."
+      - name: purchase_date_key
+        data_type: int
+        description: "dim_date key of purchase_date."
+      - name: purchase_datetime_utc
+        data_type: timestamp
+        description: "Purchase event time (UTC)."
+      - name: traffic_source_key
+        data_type: bigint
+        description: "dim_digital_traffic_source key of the session."
+      - name: marketing_channel_key
+        data_type: bigint
+        description: "dim_marketing_channel key of the session."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key of the session."
+      - name: marketing_message_key
+        data_type: bigint
+        description: "dim_marketing_message key of the session; else -1."
+      - name: device_category
+        data_type: string
+        description: "Device of the session."
+      - name: landing_page_type
+        data_type: string
+        description: "Landing page type of the session."
+      - name: order_match_status
+        data_type: string
+        description: "MATCHED, PENDING (storefront data not in yet) or NO_STOREFRONT_ORDER."
+      - name: web_order_key
+        data_type: bigint
+        description: "fact_web_order key; -1 when not matched."
+      - name: bigcommerce_order_id
+        data_type: bigint
+        description: "Storefront order id."
+      - name: order_date
+        data_type: date
+        description: "Storefront order date; the purchase date when not matched."
+      - name: order_date_key
+        data_type: int
+        description: "dim_date key of order_date."
+      - name: is_sale_order_flag
+        data_type: boolean
+        description: "Counts as a sale today. False once cancelled."
+      - name: is_web_checkout_flag
+        data_type: boolean
+        description: "Placed on the website or mobile web."
+      - name: is_first_web_checkout_flag
+        data_type: boolean
+        description: "Customer's first storefront order."
+      - name: order_status
+        data_type: string
+        description: "Storefront order status."
+      - name: customer_key
+        data_type: bigint
+        description: "dim_customer key of the D365 customer; -1 when none."
+      - name: web_customer_key
+        data_type: bigint
+        description: "dim_customer key of the storefront account, as customer_key on fact_web_order."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the order."
+      - name: d365_sales_order_id
+        data_type: string
+        description: "D365 order."
+      - name: ga4_reported_revenue
+        data_type: decimal(38,6)
+        description: "GA4's own revenue, in ga4_currency_code. Not order value."
+      - name: ga4_currency_code
+        data_type: string
+        description: "Currency GA4 reported."
+      - name: ga4_reported_revenue_usd
+        data_type: decimal(38,6)
+        description: "GA4's own revenue in USD. Not order value."
+      - name: ga4_item_quantity
+        data_type: bigint
+        description: "Item quantity GA4 reported."
+      - name: net_merchandise_amount_usd
+        data_type: decimal(38,6)
+        description: "Storefront net merchandise."
+      - name: units_ordered
+        data_type: bigint
+        description: "Units on the storefront order."
+      - name: ordered_net_sales_usd
+        data_type: decimal(38,6)
+        description: "D365 ordered net sales."
+      - name: invoiced_net_sales_usd
+        data_type: decimal(38,6)
+        description: "D365 invoiced net sales."
+      - name: linked_return_value_usd
+        data_type: decimal(38,6)
+        description: "Invoiced returns linked to the order."
+      - name: open_order_value_usd
+        data_type: decimal(38,6)
+        description: "D365 value still open."
+      - name: invoice_status
+        data_type: string
+        description: "INVOICED, PART_INVOICED, NOT_INVOICED or NOT_APPLICABLE."
+      - name: first_invoice_date
+        data_type: date
+        description: "First invoice date."
+      - name: etl_insert_datetime
+        data_type: timestamp
+        description: "Row load time (UTC)."
+      - name: etl_update_datetime
+        data_type: timestamp
+        description: "Row update time (UTC)."
+  - name: ai_fact_digital_funnel_daily
+    description: "Certified funnel by session date, property, traffic source, device and landing page type. Already filtered to storefront sessions from each site's reporting start. Every measure adds over every column. Use this for reported totals; divide for rates. Same rows as gold v_metrics_digital_funnel_daily; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: session_date
+        data_type: date
+        description: "Central day the session started."
+      - name: session_date_key
+        data_type: int
+        description: "dim_date key of session_date."
+      - name: digital_property_key
+        data_type: bigint
+        description: "dim_digital_property key."
+      - name: traffic_source_key
+        data_type: bigint
+        description: "dim_digital_traffic_source key."
+      - name: device_category
+        data_type: string
+        description: "desktop, mobile or tablet."
+      - name: landing_page_type
+        data_type: string
+        description: "Page type of the first page view; UNKNOWN when none."
+      - name: attribution_model
+        data_type: string
+        description: "Always GA4_SESSION_LAST_CLICK."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code."
+      - name: property_name
+        data_type: string
+        description: "Property name."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: store_code
+        data_type: string
+        description: "Storefront."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the store."
+      - name: is_ecommerce_instrumented_flag
+        data_type: boolean
+        description: "False when the site sends no ecommerce events."
+      - name: is_search_instrumented_flag
+        data_type: boolean
+        description: "False when the site sends no search events."
+      - name: source
+        data_type: string
+        description: "Source."
+      - name: medium
+        data_type: string
+        description: "Medium."
+      - name: campaign_value
+        data_type: string
+        description: "UTM campaign value."
+      - name: ga4_default_channel_group
+        data_type: string
+        description: "GA4's own channel grouping."
+      - name: tagging_status
+        data_type: string
+        description: "UNTAGGED, TAGGED_NO_CAMPAIGN, TAGGED_RESOLVED or TAGGED_UNRESOLVED."
+      - name: marketing_channel_key
+        data_type: bigint
+        description: "dim_marketing_channel key."
+      - name: marketing_channel_code
+        data_type: string
+        description: "Channel code."
+      - name: marketing_channel_name
+        data_type: string
+        description: "Channel name."
+      - name: campaign_key
+        data_type: bigint
+        description: "dim_campaign key."
+      - name: campaign_id
+        data_type: string
+        description: "Governed campaign id."
+      - name: campaign_name
+        data_type: string
+        description: "Governed campaign name."
+      - name: fiscal_year
+        data_type: int
+        description: "Fiscal year, July to June."
+      - name: fiscal_quarter
+        data_type: int
+        description: "Fiscal quarter."
+      - name: fiscal_month
+        data_type: int
+        description: "Fiscal month."
+      - name: fiscal_year_week
+        data_type: bigint
+        description: "Week of the fiscal year."
+      - name: fiscal_year_month_int
+        data_type: int
+        description: "Fiscal year and month, YYYYMM."
+      - name: sessions
+        data_type: bigint
+        description: "Storefront sessions."
+      - name: engaged_sessions
+        data_type: bigint
+        description: "Engaged sessions."
+      - name: new_visitor_sessions
+        data_type: bigint
+        description: "Sessions on a visitor's first visit."
+      - name: engagement_time_seconds
+        data_type: decimal(28,3)
+        description: "Time in focus."
+      - name: page_views
+        data_type: bigint
+        description: "Page views."
+      - name: sessions_with_product_list_view
+        data_type: bigint
+        description: "Sessions with a product list view event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_product_view
+        data_type: bigint
+        description: "Sessions with a product view event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_add_to_cart
+        data_type: bigint
+        description: "Sessions with a add to cart event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_view_cart
+        data_type: bigint
+        description: "Sessions with a view cart event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_begin_checkout
+        data_type: bigint
+        description: "Sessions with a begin checkout event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_purchase
+        data_type: bigint
+        description: "Sessions with a purchase event. NULL when the site sends no ecommerce events."
+      - name: sessions_with_search
+        data_type: bigint
+        description: "Sessions with a site search. NULL when the site sends no search events."
+      - name: product_views
+        data_type: bigint
+        description: "Product view events."
+      - name: add_to_carts
+        data_type: bigint
+        description: "Add to cart events."
+      - name: product_page_views
+        data_type: bigint
+        description: "Page views of type PRODUCT."
+      - name: category_page_views
+        data_type: bigint
+        description: "Page views of type CATEGORY."
+      - name: cart_page_views
+        data_type: bigint
+        description: "Page views of type CART."
+      - name: checkout_page_views
+        data_type: bigint
+        description: "Page views of type CHECKOUT."
+      - name: order_confirmation_page_views
+        data_type: bigint
+        description: "Page views of type ORDER_CONFIRMATION."
+      - name: sessions_with_account_application_page
+        data_type: bigint
+        description: "Sessions that saw the account application."
+      - name: sessions_with_account_application_confirmation_page
+        data_type: bigint
+        description: "Sessions that reached its confirmation page."
+      - name: linked_orders
+        data_type: bigint
+        description: "Storefront orders the sessions placed, cancelled ones included."
+      - name: linked_sale_orders
+        data_type: bigint
+        description: "Of those, web checkout sale orders. The order values cover these."
+      - name: ga4_linked_net_merchandise_usd
+        data_type: decimal(38,6)
+        description: "Storefront net merchandise on the linked sale orders."
+      - name: ga4_linked_invoiced_net_sales_usd
+        data_type: decimal(38,6)
+        description: "D365 invoiced net sales on the same orders."
+      - name: ga4_linked_return_value_usd
+        data_type: decimal(38,6)
+        description: "Invoiced returns linked to those orders."
+      - name: ga4_reported_revenue_usd
+        data_type: decimal(38,6)
+        description: "GA4's own revenue. Not order value."
+      - name: data_through_date
+        data_type: date
+        description: "Latest GA4 day loaded for the property."
+  - name: ai_fact_product_engagement_daily
+    description: "Certified product views and cart events by day, source, property and storefront product. Never sum across source_system: GA4 and Klaviyo see the same shoppers. GA4 starts December 1, 2026; Klaviyo carries its history. Same rows as gold v_metrics_product_engagement_daily; contract enforced."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_date
+        data_type: date
+        description: "Central day."
+      - name: event_date_key
+        data_type: int
+        description: "dim_date key of event_date."
+      - name: source_system
+        data_type: string
+        description: "GA4 or Klaviyo."
+      - name: platform_account
+        data_type: string
+        description: "GA4 property code, or the Klaviyo account."
+      - name: digital_property_key
+        data_type: bigint
+        description: "dim_digital_property key; -1 on Klaviyo events with no storefront URL."
+      - name: web_product_key
+        data_type: bigint
+        description: "Storefront product, xxhash64(store_code, bigcommerce_product_id); -1 when not resolved."
+      - name: business_line
+        data_type: string
+        description: "B2B or DTC."
+      - name: store_code
+        data_type: string
+        description: "Storefront."
+      - name: sales_channel_key
+        data_type: bigint
+        description: "Sales channel of the store."
+      - name: product_name
+        data_type: string
+        description: "Product name as listed today; NULL when it has left the catalogue."
+      - name: product_sku
+        data_type: string
+        description: "Parent product SKU as listed today."
+      - name: brand_name
+        data_type: string
+        description: "Brand as listed today."
+      - name: style_number
+        data_type: string
+        description: "NULL for now: the storefront product to style mapping is not built."
+      - name: fiscal_year
+        data_type: int
+        description: "Fiscal year, July to June."
+      - name: fiscal_quarter
+        data_type: int
+        description: "Fiscal quarter."
+      - name: fiscal_month
+        data_type: int
+        description: "Fiscal month."
+      - name: fiscal_year_week
+        data_type: bigint
+        description: "Week of the fiscal year."
+      - name: fiscal_year_month_int
+        data_type: int
+        description: "Fiscal year and month, YYYYMM."
+      - name: product_views
+        data_type: bigint
+        description: "Product view events."
+      - name: add_to_carts
+        data_type: bigint
+        description: "Add to cart events, one per variant added."
+      - name: remove_from_carts
+        data_type: bigint
+        description: "Remove from cart events. GA4 only."
+      - name: viewers_unique_daily
+        data_type: bigint
+        description: "Distinct viewers that day. Does not add over days or products."
+      - name: known_customers_unique_daily
+        data_type: bigint
+        description: "Klaviyo rows: distinct known customers viewing that day. Does not add over days or products."
+      - name: data_through_date
+        data_type: date
+        description: "Latest day loaded for the source and account."

@@ -3,7 +3,7 @@ selectors:
     description: >
       Salesforce, BigCommerce and Klaviyo lineage that feeds models/gold/ai, plus every gold_ai view.
       Snapshots and the snapshot-backed customer and promotion chains (dim_customer, customer segment,
-      identity bridge, dim_promotion) are left to Prod Daily. Models that only read D365 dimensions still refresh here.
+      identity bridge, dim_promotion) and the GA4 digital events tables are left to Prod Daily. Models that only read D365 dimensions still refresh here.
     definition:
       union:
         - intersection:
@@ -67,5 +67,26 @@ selectors:
                   value: fact_orders_returns
                 - method: fqn
                   value: fact_sales_invoice
+                # Digital events: GA4 lands once a day, so Prod Daily alone builds them. The gold_ai views read its tables
+                - method: fqn
+                  value: silver_stage_digital_page
+                - method: fqn
+                  value: dim_digital_traffic_source
+                - method: fqn
+                  value: fact_digital_event_ga4
+                - method: fqn
+                  value: fact_digital_event_klaviyo
+                - method: fqn
+                  value: fact_digital_event
+                - method: fqn
+                  value: fact_digital_session_base
+                - method: fqn
+                  value: fact_digital_order
+                - method: fqn
+                  value: fact_digital_session
+                - method: fqn
+                  value: v_metrics_digital_funnel_daily
+                - method: fqn
+                  value: v_metrics_product_engagement_daily
         - method: path
           value: models/gold/ai

@@ -1,0 +1,62 @@
+{{ config(alias = 'fact_digital_funnel_daily') }}
+
+select
+      g.session_date
+    , g.session_date_key
+    , g.digital_property_key
+    , g.traffic_source_key
+    , g.device_category
+    , g.landing_page_type
+    , g.attribution_model
+    , g.platform_account
+    , g.property_name
+    , g.business_line
+    , g.store_code
+    , g.sales_channel_key
+    , g.is_ecommerce_instrumented_flag
+    , g.is_search_instrumented_flag
+    , g.source
+    , g.medium
+    , g.campaign_value
+    , g.ga4_default_channel_group
+    , g.tagging_status
+    , g.marketing_channel_key
+    , g.marketing_channel_code
+    , g.marketing_channel_name
+    , g.campaign_key
+    , g.campaign_id
+    , g.campaign_name
+    , g.fiscal_year
+    , g.fiscal_quarter
+    , g.fiscal_month
+    , g.fiscal_year_week
+    , g.fiscal_year_month_int
+    , g.sessions
+    , g.engaged_sessions
+    , g.new_visitor_sessions
+    , g.engagement_time_seconds
+    , g.page_views
+    , g.sessions_with_product_list_view
+    , g.sessions_with_product_view
+    , g.sessions_with_add_to_cart
+    , g.sessions_with_view_cart
+    , g.sessions_with_begin_checkout
+    , g.sessions_with_purchase
+    , g.sessions_with_search
+    , g.product_views
+    , g.add_to_carts
+    , g.product_page_views
+    , g.category_page_views
+    , g.cart_page_views
+    , g.checkout_page_views
+    , g.order_confirmation_page_views
+    , g.sessions_with_account_application_page
+    , g.sessions_with_account_application_confirmation_page
+    , g.linked_orders
+    , g.linked_sale_orders
+    , g.ga4_linked_net_merchandise_usd
+    , g.ga4_linked_invoiced_net_sales_usd
+    , g.ga4_linked_return_value_usd
+    , g.ga4_reported_revenue_usd
+    , g.data_through_date
+from {{ ref('v_metrics_digital_funnel_daily') }} as g
