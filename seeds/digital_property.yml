@@ -1,0 +1,32 @@
+version: 2
+
+seeds:
+  - name: digital_property
+    description: >
+      GA4 properties, one row per website (Digital Events spec Sections 8.1 and 16.1; EDW-114). property_code matches an
+      entry of var ga4_properties. A changed value closes the open row and adds a new one.
+    config:
+      column_types:
+        property_code: string
+        property_name: string
+        ga4_property_id: string
+        ga4_stream_id: string
+        raw_schema: string
+        store_code: string
+        channel_code: string
+        klaviyo_platform_account: string
+        storefront_host: string
+        property_time_zone: string
+        currency_code: string
+        is_ecommerce_instrumented_flag: string
+        is_search_instrumented_flag: string
+        is_consent_mode_flag: string
+        export_start_date: string
+        reporting_start_date: string
+        capture_warn_threshold: string
+        capture_acceptance_threshold: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        property_notes: string

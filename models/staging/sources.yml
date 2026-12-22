@@ -542,3 +542,8 @@ sources:
     schema: ga4_ca
     tables:
       - name: events
+  - name: ga4_2d4
+    database: phoenix_raw
+    schema: ga4_2d4
+    tables:
+      - name: events

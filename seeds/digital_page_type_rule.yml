@@ -1,0 +1,19 @@
+version: 2
+
+seeds:
+  - name: digital_page_type_rule
+    description: >
+      Rules that give a page its type (Digital Events spec Sections 8.4 and 16.5; EDW-114). Matched on the normalized path
+      in priority order, first match wins. No match reads CONTENT. A blank property_code means every property.
+    config:
+      column_types:
+        rule_priority: string
+        match_type: string
+        match_value: string
+        page_type: string
+        property_code: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        rule_notes: string

@@ -1,0 +1,21 @@
+version: 2
+
+seeds:
+  - name: digital_event_name_map
+    description: >
+      What each platform's event name maps to (Digital Events spec Sections 8.2 and 16.3; EDW-114). EXCLUDE names stay in
+      silver and never reach gold. integration_name is filled only where a Klaviyo metric name needs a different type
+      per integration. A name with no row reads UNCLASSIFIED.
+    config:
+      column_types:
+        source_system: string
+        match_type: string
+        source_event_name: string
+        integration_name: string
+        digital_event_type_code: string
+        load_rule: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        event_map_notes: string

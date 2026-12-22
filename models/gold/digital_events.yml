@@ -1,0 +1,298 @@
+version: 2
+
+# EDW-114 PR A (Digital Events, Sessions and Order Link spec v1.3, Sections 8 and 16): the property and event type
+# dimensions and the rule tables. The new tests run at warn for the first build and move to error once it settles.
+
+models:
+  - name: dim_digital_property
+    description: >
+      GA4 property (seed digital_property), one row per website plus -1 Unknown. The certified digital views read a property from reporting_start_date.
+    columns:
+      - name: digital_property_key
+        description: >
+          xxhash64(property_code); -1 Unknown.
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: property_code
+        description: >
+          The platform_account of GA4 rows.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['US', 'CA', '2D4', 'UNKNOWN']
+              config:
+                severity: warn
+      - name: sales_channel_key
+        description: >
+          The channel of the property's store.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_sales_channel')
+                field: sales_channel_key
+              config:
+                severity: warn
+      - name: business_line
+        description: >
+          business_channel of the sales channel row. NULL on -1.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+                where: "digital_property_key <> -1"
+      - name: klaviyo_platform_account
+        description: >
+          Klaviyo account that serves the property; a session's Klaviyo message name is matched inside it.
+      - name: is_ecommerce_instrumented_flag
+        description: >
+          False where the property sends no ecommerce events; its funnel flags read NULL, not false.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: is_search_instrumented_flag
+        description: >
+          False where the property sends no search event; its search flag and count read NULL.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: capture_warn_threshold
+        description: >
+          Share of web checkout sale orders GA4 should link. NULL until set for the property.
+      - name: capture_acceptance_threshold
+
+  - name: ref_digital_property_host
+    description: >
+      Role of each host that reports into a GA4 property. host_pattern is a LIKE pattern on the lower-cased host; a NULL property_code means every property. A host with no row reads PREVIEW.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          name: ref_digital_property_host_one_open_row_per_host
+          arguments:
+            combination_of_columns: ['property_code', 'host_pattern']
+          config:
+            severity: warn
+    columns:
+      - name: property_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_digital_property')
+                field: property_code
+              config:
+                severity: warn
+      - name: host_pattern
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: host_role
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['STOREFRONT', 'CATALOG', 'PREVIEW']
+              config:
+                severity: warn
+
+  - name: dim_digital_event_type
+    description: >
+      Governed digital event type (seed digital_event_type), one row per type plus -1 Unclassified.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: dim_digital_event_type_funnel_stage_has_order
+          arguments:
+            expression: "(funnel_stage is null) = (funnel_stage_order is null)"
+          config:
+            severity: warn
+    columns:
+      - name: digital_event_type_key
+        description: >
+          xxhash64(digital_event_type_code); -1 Unclassified.
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: digital_event_type_code
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: event_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SESSION', 'PAGE', 'SEARCH', 'PRODUCT', 'CART', 'CHECKOUT', 'PURCHASE', 'ENGAGEMENT', 'FORM', 'CATALOG', 'OTHER']
+              config:
+                severity: warn
+      - name: funnel_stage
+        description: >
+          NULL on every type that is not a stage.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['PRODUCT_VIEW', 'ADD_TO_CART', 'BEGIN_CHECKOUT', 'PURCHASE']
+              config:
+                severity: warn
+      - name: is_ecommerce_event_flag
+        description: >
+          The type exists only where a store sends ecommerce events. False for the search types.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+
+  - name: ref_digital_event_name_map
+    description: >
+      Event type of each GA4 event name and Klaviyo onsite metric. A name with no row reads UNCLASSIFIED; an EXCLUDE name stays in silver.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          name: ref_digital_event_name_map_one_open_row_per_name
+          arguments:
+            combination_of_columns: ['source_system', 'source_event_name', 'integration_name']
+          config:
+            severity: warn
+      - dbt_utils.expression_is_true:
+          name: ref_digital_event_name_map_loaded_names_typed
+          arguments:
+            expression: "(load_rule = 'LOAD') = (digital_event_type_code is not null)"
+          config:
+            severity: warn
+    columns:
+      - name: source_system
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['GA4', 'Klaviyo']
+              config:
+                severity: warn
+      - name: match_type
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['EXACT', 'REGEX']
+              config:
+                severity: warn
+      - name: source_event_name
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: digital_event_type_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_digital_event_type')
+                field: digital_event_type_code
+              config:
+                severity: warn
+      - name: load_rule
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['LOAD', 'EXCLUDE']
+              config:
+                severity: warn
+
+  - name: ref_digital_channel_rule
+    description: >
+      Marketing channel rules over a session's source, medium and GA4 channel group. The first match by rule_priority wins; no match is -1 UNKNOWN.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: ref_digital_channel_rule_has_a_condition
+          arguments:
+            expression: "coalesce(match_source, match_medium, match_ga4_channel_group) is not null"
+          config:
+            severity: warn
+    columns:
+      - name: rule_priority
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: match_type
+        description: >
+          Applies to every filled match column of the row.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['EXACT', 'REGEX']
+              config:
+                severity: warn
+      - name: marketing_channel_code
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('dim_marketing_channel')
+                field: marketing_channel_code
+              config:
+                severity: warn
+
+  - name: ref_digital_page_type_rule
+    description: >
+      Page type rules. The first match by rule_priority wins; no match reads CONTENT and a URL that does not parse reads UNKNOWN.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: ref_digital_page_type_rule_value_by_match_type
+          arguments:
+            expression: "(match_type like 'LISTING%') = (match_value is null)"
+          config:
+            severity: warn
+    columns:
+      - name: rule_priority
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: match_type
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['HOST_ROLE', 'EXACT', 'PREFIX', 'LISTING_PRODUCT', 'LISTING_CATEGORY']
+              config:
+                severity: warn
+      - name: page_type
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['HOME', 'CATEGORY', 'PRODUCT', 'SEARCH', 'CART', 'CHECKOUT', 'ORDER_CONFIRMATION', 'ACCOUNT', 'ACCOUNT_APPLICATION', 'ACCOUNT_APPLICATION_CONFIRMATION', 'CONTENT', 'CATALOG', 'OFF_SITE', 'UNKNOWN']
+              config:
+                severity: warn
+      - name: property_code
+        description: >
+          NULL means every property.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_digital_property')
+                field: property_code
+              config:
+                severity: warn

@@ -1,0 +1,9 @@
+property_code,host_pattern,host_role,effective_from_date,effective_to_date,approved_by_role,approved_date,host_notes
+US,www.revolutiondance.com,STOREFRONT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+US,revolutiondance.com,STOREFRONT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+CA,canada.revolutiondance.com,STOREFRONT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+2D4,2-die-4.com,STOREFRONT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+2D4,www.2-die-4.com,STOREFRONT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,Not seen in the data yet.
+US,indd.adobe.com,CATALOG,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+,shogun.page,PREVIEW,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,Page builder.
+,%.mybigcommerce.com,PREVIEW,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,Store admin hosts.

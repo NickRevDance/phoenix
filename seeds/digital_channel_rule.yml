@@ -1,0 +1,20 @@
+version: 2
+
+seeds:
+  - name: digital_channel_rule
+    description: >
+      Rules that give a session source its marketing channel (Digital Events spec Sections 4.9, 8.3 and 16.4; EDW-114).
+      Matched on lower-cased values in priority order, first match wins, blank means any. No match is -1 UNKNOWN.
+    config:
+      column_types:
+        rule_priority: string
+        match_type: string
+        match_source: string
+        match_medium: string
+        match_ga4_channel_group: string
+        marketing_channel_code: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        rule_notes: string

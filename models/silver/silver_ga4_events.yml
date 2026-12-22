@@ -1,0 +1,73 @@
+version: 2
+
+models:
+  - name: silver_ga4_events
+    description: >
+      GA4 export events for every property in var ga4_properties, one row per event as finally exported (EDW-114). Every
+      event is kept, 4_plus_page_view_counter included; gold leaves it out through ref_digital_event_name_map. GA4
+      columns keep their names, structs and arrays included. Holds full URLs, which carry identifiers in the query string.
+    columns:
+      - name: digital_event_key
+        description: >
+          xxhash64('GA4', property_code, user_pseudo_id, event_timestamp, event_name, batch_page_id, batch_ordering_id,
+          batch_event_index), each part coalesced. GA4 has no event id. fact_digital_event takes this key as is.
+        data_tests:
+          - unique
+          - not_null
+      - name: property_code
+        description: US, CA or 2D4, from the raw schema. Joins dim_digital_property.
+        data_tests:
+          - not_null
+      - name: event_date
+        description: GA4's own event date, the property's reporting day, cast to a date. Gold computes the Central day from event_datetime_utc.
+        data_tests:
+          - not_null
+      - name: event_datetime_utc
+        description: event_timestamp (microseconds) as a timestamp.
+        data_tests:
+          - not_null
+      - name: event_name
+        data_tests:
+          - not_null
+      - name: ga_session_id
+        description: Unique only with property_code and user_pseudo_id. NULL on events sent without analytics consent.
+      - name: session_engaged
+        description: "'1' when GA4 counts the session as engaged. Arrives as a string or an integer; both are read."
+      - name: analytics_storage
+        description: "'No' when the event was sent without analytics consent (consent-mode properties only)."
+      - name: page_location
+        description: Full URL with its query string. Stays in silver.
+      - name: search_term
+        description: As typed, from any value type; GA4 sends numeric searches as numbers.
+      - name: session_source
+        description: Session last non-direct click source, as GA4 reports it. '(not set)' and the other GA4 placeholders are kept here and on the medium and campaign value.
+      - name: session_campaign_value
+        description: The session's utm_campaign value or GA4's placeholder. Not a governed campaign.
+      - name: item_count
+        description: Items on the event; 0 when it has none.
+      - name: first_item_id
+        description: Product SKU on product views, variant UPC on cart events.
+      - name: transaction_id
+        description: Purchase events only. The storefront order number; the ecommerce record first, then the parameter.
+      - name: purchase_revenue
+        description: Purchase events only, in the property's currency. What the site's tag sent, not order value.
+      - name: etl_insert_datetime
+        description: When the event first loaded to silver. Raw has no load timestamp, so late arrival is measured from this.
+        data_tests:
+          - not_null
+      - name: etl_update_datetime
+        description: When the event was last added or restated. An unchanged event inside the lookback is not rewritten.
+
+  - name: silver_stage_ga4_superseded_event
+    description: >
+      Raw GA4 rows that a later export of the same event replaced, one row per superseded version (EDW-114). Empty until
+      GA4 first restates an event. silver_ga4_events leaves these rows out.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['property_code', '_databricks_row_hash']
+    columns:
+      - name: last_commit_version
+        description: The last raw table commit that landed this version.
+        data_tests:
+          - not_null
