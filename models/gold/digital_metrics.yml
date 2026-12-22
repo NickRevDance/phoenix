@@ -1,0 +1,273 @@
+version: 2
+
+# EDW-114 PR C (Digital Events, Sessions and Order Link spec v1.3, Section 9): the certified digital views. Their tie tests
+# and the warn tests of Section 12.1 are tests/assert_digital_*; tests/report_digital_* only record a count.
+
+models:
+  - name: v_metrics_digital_funnel_daily
+    description: >
+      Certified. GA4 storefront sessions by session date, property, traffic source, device and landing page type, from each property's reporting start. Every measure adds over every grain column. Rates and visitor counts are the reader's: visitors are a distinct count on fact_digital_session. Order measures are GA4's last click over the orders GA4 saw, never added to v_metrics_sales_daily.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['session_date_key', 'digital_property_key', 'traffic_source_key', 'device_category', 'landing_page_type']
+          config:
+            severity: warn
+    columns:
+      - name: session_date
+        description: >
+          Central day of the session's first event.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: session_date_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: digital_property_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: traffic_source_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: device_category
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: landing_page_type
+        description: >
+          UNKNOWN when the session has no page view.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: attribution_model
+        description: >
+          Always GA4_SESSION_LAST_CLICK.
+      - name: platform_account
+        description: >
+          GA4 property code.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: business_line
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['B2B', 'DTC']
+              config:
+                severity: warn
+      - name: campaign_value
+        description: >
+          The UTM value, not the governed campaign.
+      - name: campaign_id
+        description: >
+          Governed campaign. NO_CAMPAIGN when the source carries no campaign value; UNCLASSIFIED when the value does not resolve.
+      - name: tagging_status
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: sessions
+        description: >
+          STOREFRONT sessions.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: sessions_with_product_view
+        description: >
+          Sessions with the stage event. This and the other stage columns are NULL, not zero, on a property that sends no ecommerce events.
+      - name: sessions_with_search
+        description: >
+          NULL on a property that sends no search event.
+      - name: product_page_views
+        description: >
+          Page views by page type are filled on every property, Canada included.
+      - name: linked_orders
+        description: >
+          Matched storefront orders the sessions own, cancelled ones included.
+      - name: linked_sale_orders
+        description: >
+          Of those, web checkout sale orders. The order values cover these.
+      - name: ga4_linked_net_merchandise_usd
+        description: >
+          Storefront net merchandise on the linked sale orders: storefront demand.
+      - name: ga4_linked_invoiced_net_sales_usd
+        description: >
+          D365 invoiced outcome of the same orders, dated by the session.
+      - name: ga4_linked_return_value_usd
+        description: >
+          Invoiced returns linked to those orders.
+      - name: ga4_reported_revenue_usd
+        description: >
+          GA4's own figure. A platform value, never order value.
+      - name: data_through_date
+        description: >
+          Latest GA4 event date loaded for the property.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+
+  - name: v_metrics_digital_order_capture_daily
+    description: >
+      Certified. Share of each store's web checkout orders that GA4 saw, by order date and order source, for stores whose property sends purchase events. Capture = ga4_linked_sale_orders / web_checkout_sale_orders, or the net merchandise pair, on rated days only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['store_code', 'order_date', 'order_source']
+          config:
+            severity: warn
+    columns:
+      - name: store_code
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: order_date
+        description: >
+          Storefront order date; the purchase date on a transaction with no storefront order.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: order_date_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: order_source
+        description: >
+          www, iphone, android or ipad; (none) on a transaction with no storefront order.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: is_rated_flag
+        description: >
+          True on days at or before data_through_date. Orders run a day or two ahead of GA4.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: web_checkout_sale_orders
+        description: >
+          Moves as orders are cancelled.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: ga4_linked_sale_orders
+        description: >
+          Of those, linked to a GA4 purchase.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: ga4_purchase_transactions
+        description: >
+          GA4 purchase transactions on that order date.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: ga4_linked_orders_not_sale
+        description: >
+          Linked orders that are not sale orders today, cancelled since for example.
+      - name: ga4_transactions_unmatched
+        description: >
+          NO_STOREFRONT_ORDER.
+      - name: ga4_transactions_pending
+        description: >
+          The storefront data is not yet 3 days past the purchase.
+      - name: data_through_date
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+
+  - name: v_metrics_product_engagement_daily
+    description: >
+      Certified. Product views and cart events by day, source system, account, property and storefront product. GA4 and Klaviyo see the same shoppers: never sum across source_system. Carries no order measure.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['event_date_key', 'source_system', 'platform_account', 'digital_property_key', 'bigcommerce_product_key']
+          config:
+            severity: warn
+    columns:
+      - name: event_date_key
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: source_system
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['GA4', 'Klaviyo']
+              config:
+                severity: warn
+      - name: platform_account
+        description: >
+          GA4 property code or Klaviyo account.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: digital_property_key
+        description: >
+          -1 on a Klaviyo event with no storefront URL.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: bigcommerce_product_key
+        description: >
+          -1 holds the events with no resolved product, so totals tie to the event fact.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: product_name
+        description: >
+          As listed today. NULL when the product has left the catalogue.
+      - name: style_number
+        description: >
+          NULL until v_dim_storefront_product (EDW-221).
+      - name: product_views
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: add_to_carts
+        description: >
+          One per variant added, not one per click.
+      - name: viewers_unique_daily
+        description: >
+          Distinct GA4 visitors or Klaviyo profiles with a product view that day. Does not add over days or products: set to not summarize.
+      - name: known_customers_unique_daily
+        description: >
+          Klaviyo rows only: distinct resolved customers with a product view that day. Does not add over days or products: set to not summarize.
+      - name: data_through_date
+        description: >
+          Latest event date loaded for the source and account.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
