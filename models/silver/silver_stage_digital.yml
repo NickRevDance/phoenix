@@ -1,0 +1,46 @@
+version: 2
+
+# EDW-114 PR B: helpers behind the digital facts.
+
+models:
+  - name: silver_stage_ga4_session
+    description: >
+      One row per GA4 session: the attributes of its first event, its first page view and GA4's engaged flag. Read by the event, session and traffic source models so all three use one source per session.
+    columns:
+      - name: digital_session_key
+        data_tests:
+          - is_valid_key:
+              config:
+                severity: warn
+      - name: session_source_count
+        description: >
+          Distinct sources on the session's events; the first one is used.
+
+  - name: silver_stage_digital_page
+    description: >
+      One row per property, host and path seen on a GA4 or Klaviyo onsite event, with host role, page type and storefront product on today's rules and listing. property_code is NULL for a Klaviyo URL off the storefront hosts.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['property_code', 'page_host', 'page_path']
+          config:
+            severity: warn
+    columns:
+      - name: page_host
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: is_host_mapped
+        description: >
+          False when the host has no digital_property_host row; it reads PREVIEW.
+      - name: page_type
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+          - accepted_values:
+              arguments:
+                values: ['HOME', 'CATEGORY', 'PRODUCT', 'SEARCH', 'CART', 'CHECKOUT', 'ORDER_CONFIRMATION', 'ACCOUNT', 'ACCOUNT_APPLICATION', 'ACCOUNT_APPLICATION_CONFIRMATION', 'CONTENT', 'CATALOG', 'OFF_SITE', 'UNKNOWN']
+              config:
+                severity: warn
