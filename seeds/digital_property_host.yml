@@ -1,0 +1,17 @@
+version: 2
+
+seeds:
+  - name: digital_property_host
+    description: >
+      Role of each host that reports into a GA4 property (Digital Events spec Sections 4.6, 8.1 and 16.2; EDW-114).
+      host_pattern is a LIKE pattern on the lower-cased host. A blank property_code means every property.
+    config:
+      column_types:
+        property_code: string
+        host_pattern: string
+        host_role: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        host_notes: string

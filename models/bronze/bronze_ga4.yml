@@ -5,3 +5,5 @@ models:
     description: "Passthrough of phoenix_raw.ga4_us.events (GA4 BigQuery export, revolutiondance.com property, stream 3801684554)."
   - name: bronze_ga4_ca_events
     description: "Passthrough of phoenix_raw.ga4_ca.events (GA4 BigQuery export, Revolution Canada property, stream 3600641407)."
+  - name: bronze_ga4_2d4_events
+    description: "Passthrough of phoenix_raw.ga4_2d4.events (GA4 BigQuery export, 2Die4 DTC property, stream 16273615695). Exports from 2026-12-03; test traffic until the DTC launch."

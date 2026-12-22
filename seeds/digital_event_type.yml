@@ -1,0 +1,21 @@
+version: 2
+
+seeds:
+  - name: digital_event_type
+    description: >
+      Governed digital event types (Digital Events spec Sections 8.2 and 16.3; EDW-114). What a platform sends is mapped
+      to a type in digital_event_name_map.
+    config:
+      column_types:
+        digital_event_type_code: string
+        digital_event_type_name: string
+        event_group: string
+        funnel_stage: string
+        funnel_stage_order: string
+        is_ecommerce_event_flag: string
+        sort_order: string
+        effective_from_date: string
+        effective_to_date: string
+        approved_by_role: string
+        approved_date: string
+        event_type_notes: string

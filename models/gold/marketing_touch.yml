@@ -85,7 +85,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['OWNED', 'PAID', 'EARNED', 'EVENT']
+                values: ['OWNED', 'PAID', 'EARNED', 'EVENT', 'DIRECT']
               config:
                 where: "marketing_channel_key <> -1"
       - name: is_paid

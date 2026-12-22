@@ -84,6 +84,14 @@ vars:
   # 2D4 is pre-launch: add '2d4' here and its bronze models at launch.
   bigcommerce_stores: ['us', 'ca', 'tt']
 
+  # EDW-114: GA4 properties unioned in silver (property_code = upper-cased suffix of phoenix_raw.ga4_<property>).
+  # A new property is an entry here, a bronze view and a digital_property seed row.
+  ga4_properties: ['us', 'ca', '2d4']
+
+  # EDW-114: GA4 can add to a day for 72 hours. Digital event models re-read this many days behind the latest
+  # event date they hold.
+  digital_event_lookback_days: 5
+
   # EDW-113: a message or profile id that events carry but Klaviyo's tables don't hold yet reads late-arriving
   # for this many days after its first event, then deleted in source. Klaviyo's campaign table syncs once a day.
   marketing_late_arriving_days: 3

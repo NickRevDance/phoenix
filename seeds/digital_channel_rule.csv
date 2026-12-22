@@ -1,0 +1,13 @@
+rule_priority,match_type,match_source,match_medium,match_ga4_channel_group,marketing_channel_code,effective_from_date,effective_to_date,approved_by_role,approved_date,rule_notes
+10,REGEX,,^(email|e-mail)$,,EMAIL,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+20,REGEX,,^(sms|mms)$,,SMS,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+30,EXACT,,push,,PUSH,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+40,EXACT,klaviyo,,,EMAIL,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+50,REGEX,,^paid[_ -]?social,,PAID_SOCIAL,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+60,REGEX,,^(cpc|ppc|paid_search)$,,PAID_SEARCH,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+70,EXACT,qrc,,,PRINT_QR,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+80,EXACT,,,organic search,ORGANIC_SEARCH,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+90,EXACT,,,organic social,ORGANIC_SOCIAL,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+100,EXACT,,,ai assistant,AI_ASSISTANT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+110,EXACT,,,referral,REFERRAL,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
+120,EXACT,,,direct,DIRECT,2026-12-01,9999-12-31,Gold Layer Owner,2026-12-18,
