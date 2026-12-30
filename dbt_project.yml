@@ -96,6 +96,10 @@ vars:
   # for this many days after its first event, then deleted in source. Klaviyo's campaign table syncs once a day.
   marketing_late_arriving_days: 3
 
+  # EDW-223 (FACT_MARKETING_TOUCH D44 to D46): a claim whose D365 order is not in gold this many days after its
+  # conversion event's Central date reads EXCLUDED as ORDER_NOT_FOUND. Until then it stays PENDING.
+  marketing_order_not_found_days: 14
+
   # EDW-112 (DIM_CAMPAIGN spec v1.2, T5): campaign compliance is measured from FY27 forward. A platform object whose
   # last activity is before this date is is_pre_register on bridge_campaign_platform and left out of the measures.
   campaign_compliance_start_date: '2026-07-01'

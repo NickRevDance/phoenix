@@ -7,7 +7,10 @@
 ) }}
 
 -- Klaviyo membership tables only hold current members, so growth history exists only in these daily
--- snapshots; full_refresh = false keeps a rebuild from wiping it. A same-day rerun overwrites that day.
+-- snapshots; full_refresh = false keeps a rebuild from wiping it.
+-- EDW-223 (O1): first capture wins. A day that already has rows is not written again, so the midday job cannot move
+-- a closed day. To retake a day on purpose:
+--   dbt build -s fact_audience_size_daily --vars '{recapture_audience_snapshot: true}'
 -- The nightly run lands just after midnight Central, so a snapshot is labelled with the day that just closed.
 
 with
@@ -110,4 +113,12 @@ final as (
 
 )
 
-select * from final
+select f.*
+from final f
+{% if is_incremental() and not var('recapture_audience_snapshot', false) %}
+where not exists (
+        select 1
+        from {{ this }} t
+        where t.snapshot_date = f.snapshot_date
+      )
+{% endif %}

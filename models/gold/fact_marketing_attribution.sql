@@ -385,10 +385,15 @@ reasoned as (
 
     select
           r.*
-        -- a credited interaction that is neither an open nor a click has no confirmed human interaction, reason 7
+        -- first that applies. ORDER_NOT_FOUND (D44 to D46): the order is not in gold marketing_order_not_found_days after
+        -- the conversion event; it never landed, or D365 deleted it. If it lands later the rebuild puts the claim back.
+        -- A credited interaction that is neither an open nor a click has no confirmed human interaction.
         , case
             when r.attribution_model = 'PROMO_CODE_MATCHED' then null
             when r.d365_sales_order_id is null then 'NO_ORDER_ID'
+            when not r.is_order_matched
+                and r.conversion_event_date < date_sub(cast(from_utc_timestamp(current_timestamp(), 'America/Chicago') as date), {{ var('marketing_order_not_found_days') }})
+                then 'ORDER_NOT_FOUND'
             when r.marketing_message_key = {{ unknown_member_key() }} then 'NO_MESSAGE'
             when r.is_interaction_after_order_flag then 'INTERACTION_AFTER_ORDER'
             when r.exclude_from_reporting then 'REPORTING_EXCLUDED_MESSAGE'
@@ -457,6 +462,7 @@ final as (
         , case
             when k.d365_sales_order_id is null then 'NO_ORDER_ID'
             when k.is_order_matched then 'MATCHED'
+            when k.exclusion_reason = 'ORDER_NOT_FOUND' then 'NOT_FOUND'
             else 'PENDING'
           end                                                                   as order_match_status
         , coalesce(k.d365_order_date, k.conversion_event_date)                  as order_date

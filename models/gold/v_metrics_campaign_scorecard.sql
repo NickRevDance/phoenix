@@ -7,7 +7,7 @@
 -- HIGH is a coupon code match (PROMO_CODE_MATCHED); MEDIUM and LOW are Klaviyo claims (PLATFORM_CLAIMED).
 -- fiscal_year is the row's date; campaign_fiscal_year is the campaign's.
 {%- set tiers = ['HIGH', 'MEDIUM', 'LOW'] %}
-{%- set reasons = ['NO_ORDER_ID', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY'] %}
+{%- set reasons = ['NO_ORDER_ID', 'ORDER_NOT_FOUND', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY'] %}
 {%- set engagement_columns = [
       'message_count', 'recipients', 'delivered', 'bounces', 'opens', 'human_opens', 'clicks', 'human_clicks', 'unsubscribes', 'spam_complaints'
     , 'new_recipients_campaign', 'new_openers_campaign', 'new_human_openers_campaign', 'new_clickers_campaign', 'new_human_clickers_campaign'
@@ -70,6 +70,7 @@ attribution as (
         , sum(case when c.is_klaviyo_claim and c.exclusion_reason = '{{ r }}' then c.claimed_value_usd end) as excluded_claimed_value_usd_{{ r | lower }}
         {%- endfor %}
         , sum(case when c.is_klaviyo_claim and c.exclusion_reason = 'NO_ORDER_ID' then c.claimed_value end) as excluded_claimed_value_as_reported_no_order_id
+        , sum(case when c.is_klaviyo_claim and c.exclusion_reason = 'ORDER_NOT_FOUND' then c.claimed_value end) as excluded_claimed_value_as_reported_order_not_found
         , count_if(c.is_klaviyo_duplicate)                                      as duplicate_claims
         , sum(case when c.is_klaviyo_duplicate then c.claimed_value end)        as duplicate_claimed_value
     from claim c
@@ -199,6 +200,7 @@ select
     , {{ amount('coalesce(j.excluded_claimed_value_usd_' ~ (r | lower) ~ ', 0)') }} as excluded_claimed_value_usd_{{ r | lower }}
     {%- endfor %}
     , {{ amount('coalesce(j.excluded_claimed_value_as_reported_no_order_id, 0)') }} as excluded_claimed_value_as_reported_no_order_id
+    , {{ amount('coalesce(j.excluded_claimed_value_as_reported_order_not_found, 0)') }} as excluded_claimed_value_as_reported_order_not_found
     , coalesce(j.duplicate_claims, 0)                                           as duplicate_claims
     , {{ amount('coalesce(j.duplicate_claimed_value, 0)') }}                    as duplicate_claimed_value
 

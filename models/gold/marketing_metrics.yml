@@ -157,6 +157,12 @@ models:
       - name: excluded_claimed_value_usd_no_order_id
         description: >
           Zero: a claim with no order has no currency. Use excluded_claimed_value_as_reported_no_order_id.
+      - name: excluded_orders_order_not_found
+        description: >
+          Klaviyo claims whose D365 order is not in gold 14 days after the conversion event: never landed, or deleted in D365.
+      - name: excluded_claimed_value_usd_order_not_found
+        description: >
+          Zero: a claim whose order is not in gold has no currency. Use excluded_claimed_value_as_reported_order_not_found.
       - name: duplicate_claims
         description: >
           Klaviyo claims beyond the first on the same order.
@@ -346,7 +352,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['NO_ORDER_ID', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
+                values: ['NO_ORDER_ID', 'ORDER_NOT_FOUND', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
       - name: flow_name
         description: >
           Flow messages only.

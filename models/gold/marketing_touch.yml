@@ -239,7 +239,7 @@ models:
           arguments:
             expression: "claimed_value_usd is not null"
           config:
-            where: "attribution_model = 'PLATFORM_CLAIMED' and claimed_value is not null"
+            where: "attribution_model = 'PLATFORM_CLAIMED' and claimed_value is not null and order_match_status = 'MATCHED'"
             severity: warn
     columns:
       - name: marketing_attribution_key
@@ -260,12 +260,12 @@ models:
                 values: ['KLAVIYO', 'PROMOTION']
       - name: order_match_status
         description: >
-          PENDING: the order is not in gold yet; the tier stands and values fill when it lands.
+          PENDING: the order is not in gold yet; the tier stands and values fill when it lands. NOT_FOUND: still not in gold marketing_order_not_found_days (14) after the conversion event, so the claim is EXCLUDED as ORDER_NOT_FOUND; it goes back to MATCHED by itself if the order lands.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['MATCHED', 'PENDING', 'NO_ORDER_ID']
+                values: ['MATCHED', 'PENDING', 'NOT_FOUND', 'NO_ORDER_ID']
       - name: order_date_key
         description: >
           D365 order date; the conversion event's Central date until the order is matched.
@@ -363,7 +363,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['NO_ORDER_ID', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
+                values: ['NO_ORDER_ID', 'ORDER_NOT_FOUND', 'NO_MESSAGE', 'INTERACTION_AFTER_ORDER', 'REPORTING_EXCLUDED_MESSAGE', 'ADMIN_MESSAGE', 'TRANSACTIONAL_MESSAGE', 'MACHINE_OPEN_ONLY', 'BOT_CLICK_ONLY']
       - name: credited_interaction_type
         description: >
           What Klaviyo credited.
