@@ -128,7 +128,8 @@ models:
     description: >
       Profiles by account, channel, consent status and country group per day, forward only from the first build
       (full_refresh disabled). EMAIL counts profiles with an email, SMS those with a phone number. snapshot_date is the
-      Central day that just closed. Sum over status and country; never over days.
+      Central day that just closed, and the first capture of a day wins (a later build the same day does not move it).
+      Sum over status and country; never over days.
     columns:
       - name: consent_count_daily_key
         description: xxhash64(account, channel key, status, country group, snapshot date).
@@ -169,3 +170,7 @@ models:
         description: Of profile_count, those that resolve to a D365 customer.
         data_tests:
           - not_null
+      - name: subscribed_profile_count
+        description: Of profile_count, those whose consent value on the row's channel is SUBSCRIBED, as Klaviyo states it. NULL on days taken before the column. What a law accepts as express consent is not decided here.
+      - name: subscribed_by_import_profile_count
+        description: Of subscribed_profile_count, those subscribed by a list import and not by the person's own act. NULL on days taken before the column.

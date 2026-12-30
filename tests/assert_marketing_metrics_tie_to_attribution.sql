@@ -22,7 +22,7 @@ scorecard as (
         , sum(s.invoiced_net_sales_usd)                                         as invoiced
         , sum(s.linked_return_value_usd)                                        as returned
         , sum(s.klaviyo_claimed_orders)                                         as klaviyo_claims
-        , sum(s.excluded_orders_no_order_id + s.excluded_orders_no_message + s.excluded_orders_interaction_after_order
+        , sum(s.excluded_orders_no_order_id + s.excluded_orders_order_not_found + s.excluded_orders_no_message + s.excluded_orders_interaction_after_order
             + s.excluded_orders_reporting_excluded_message + s.excluded_orders_admin_message
             + s.excluded_orders_transactional_message + s.excluded_orders_machine_open_only
             + s.excluded_orders_bot_click_only)                                 as excluded_claims

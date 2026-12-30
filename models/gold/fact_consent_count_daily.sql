@@ -9,8 +9,13 @@
 
 -- Profiles by channel, consent status and country group per day (EDW-113). Klaviyo holds current consent only, so
 -- history exists only in these snapshots; full_refresh = false keeps a rebuild from wiping it. Like
--- fact_audience_size_daily, a snapshot is labelled with the Central day that just closed, and a rerun overwrites it.
--- Every combination gets a row, zeros included, so a rerun can't leave a stale count behind.
+-- fact_audience_size_daily, a snapshot is labelled with the Central day that just closed.
+-- EDW-223 (D49): first capture wins. A day that already has rows is not written again, so a later build the same day
+-- cannot move it. To retake a day on purpose:
+--   dbt build -s fact_consent_count_daily --vars '{recapture_consent_snapshot: true}'
+-- D51: subscribed_profile_count and subscribed_by_import_profile_count carry Klaviyo's consent value and method on
+-- every row. Days taken before the columns read NULL until they are filled.
+-- Every combination gets a row, zeros included.
 
 with
 
@@ -29,6 +34,12 @@ profile as (
         , nullif(trim(s.phone_number), '')                                      as phone_number
         , coalesce(p.is_email_marketable, false)                                as is_email_marketable
         , coalesce(p.is_sms_marketable, false)                                  as is_sms_marketable
+        , coalesce(upper(p.email_marketing_consent) = 'SUBSCRIBED', false)      as is_email_subscribed
+        , coalesce(upper(p.email_marketing_consent) = 'SUBSCRIBED'
+               and upper(p.email_marketing_consent_method) = 'LIST_IMPORT', false) as is_email_subscribed_by_import
+        , coalesce(upper(p.sms_marketing_consent) = 'SUBSCRIBED', false)        as is_sms_subscribed
+        , coalesce(upper(p.sms_marketing_consent) = 'SUBSCRIBED'
+               and upper(p.sms_marketing_consent_method) = 'LIST_IMPORT', false) as is_sms_subscribed_by_import
         -- only read when the profile is not marketable: one that subscribed and still can't be reached is suppressed
         , coalesce(p.is_suppressed, false) or coalesce(upper(p.email_marketing_consent) in ('UNSUBSCRIBED', 'SUBSCRIBED'), false) as is_email_suppressed
         , coalesce(upper(p.sms_marketing_consent) in ('UNSUBSCRIBED', 'SUBSCRIBED'), false) as is_sms_suppressed
@@ -58,6 +69,8 @@ channel_profile as (
                else 'NOT_SUBSCRIBED' end                                        as consent_status
         , p.country_group
         , p.customer_key
+        , p.is_email_subscribed                                                 as is_subscribed
+        , p.is_email_subscribed_by_import                                       as is_subscribed_by_import
     from profile p
     where p.email_hash is not null
 
@@ -71,6 +84,8 @@ channel_profile as (
                else 'NOT_SUBSCRIBED' end
         , p.country_group
         , p.customer_key
+        , p.is_sms_subscribed
+        , p.is_sms_subscribed_by_import
     from profile p
     where p.phone_number is not null
 
@@ -85,6 +100,8 @@ counts as (
         , cp.country_group
         , count(*)                                                              as profile_count
         , count_if(cp.customer_key <> {{ unknown_member_key() }})               as resolved_customer_profile_count
+        , count_if(cp.is_subscribed)                                            as subscribed_profile_count
+        , count_if(cp.is_subscribed_by_import)                                  as subscribed_by_import_profile_count
     from channel_profile cp
     group by cp.platform_account, cp.marketing_channel_code, cp.consent_status, cp.country_group
 
@@ -119,6 +136,8 @@ final as (
         , cast(date_format(s.snapshot_date, 'yyyyMMdd') as int)                 as snapshot_date_key
         , coalesce(c.profile_count, 0)                                          as profile_count
         , coalesce(c.resolved_customer_profile_count, 0)                        as resolved_customer_profile_count
+        , coalesce(c.subscribed_profile_count, 0)                               as subscribed_profile_count
+        , coalesce(c.subscribed_by_import_profile_count, 0)                     as subscribed_by_import_profile_count
         , 'dim_marketing_profile'                                               as record_source_table
         , {{ audit_columns() }}
     from grid g
@@ -131,4 +150,12 @@ final as (
 
 )
 
-select * from final
+select f.*
+from final f
+{% if is_incremental() and not var('recapture_consent_snapshot', false) %}
+where not exists (
+        select 1
+        from {{ this }} t
+        where t.snapshot_date = f.snapshot_date
+      )
+{% endif %}

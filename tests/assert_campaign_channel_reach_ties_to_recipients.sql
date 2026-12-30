@@ -1,12 +1,15 @@
 {{ config(severity = 'warn') }}
 
--- EDW-113: new_recipients_campaign summed over a campaign's scope equals its distinct recipients, per account. Events
--- synced after the table was built are left out, since the event fact also refreshes between builds.
+-- EDW-113: new_recipients_campaign summed over a campaign's scope equals its distinct recipients, per account.
+-- EDW-223 (D53): the table is built at the nightly only and the event fact is also loaded at midday, so the test
+-- asserts only while the table is newer than the event fact's last load. Otherwise it returns no rows. The earlier
+-- sync-time guard is out: a midday load re-stamps events the nightly counted, so it could not make the sides equal.
 
-with built as (
+with gate as (
 
-    select max(f.etl_update_datetime) as built_at
-    from {{ ref('fact_campaign_channel_daily') }} f
+    select
+          (select max(f.etl_update_datetime) from {{ ref('fact_campaign_channel_daily') }} f)
+        > (select max(e.etl_update_datetime) from {{ ref('fact_marketing_event') }} e) as is_open
 
 ),
 
@@ -29,9 +32,7 @@ delivered_message as (
 
     select e.marketing_message_key
     from {{ ref('fact_marketing_event') }} e
-    cross join built b
     where e.message_event_type = 'received'
-      and e.source_synced_datetime <= b.built_at
     group by e.marketing_message_key
 
 ),
@@ -45,7 +46,6 @@ event as (
         , count(distinct e.profile_id)                                          as reach
         , count(*)                                                              as recipients
     from {{ ref('fact_marketing_event') }} e
-    cross join built b
     inner join delivered_message dm
         on dm.marketing_message_key = e.marketing_message_key
     inner join {{ ref('dim_marketing_message') }} m
@@ -57,7 +57,6 @@ event as (
         on d.date_key = e.event_date_key
     where m.message_purpose = 'MARKETING'
       and not m.exclude_from_reporting
-      and e.source_synced_datetime <= b.built_at
       and ((e.message_channel = 'sms' and e.message_event_type = 'relayed')
         or (coalesce(e.message_channel, '') <> 'sms' and e.message_event_type in ('received', 'bounced')))
     group by m.campaign_key, e.platform_account
@@ -76,5 +75,7 @@ full outer join event e
     on e.campaign_key = s.campaign_key
     and e.platform_account = s.platform_account
     and e.scope_period = s.scope_period
-where coalesce(s.reach, 0) <> coalesce(e.reach, 0)
-   or coalesce(s.recipients, 0) <> coalesce(e.recipients, 0)
+cross join gate g
+where g.is_open
+  and (coalesce(s.reach, 0) <> coalesce(e.reach, 0)
+    or coalesce(s.recipients, 0) <> coalesce(e.recipients, 0))

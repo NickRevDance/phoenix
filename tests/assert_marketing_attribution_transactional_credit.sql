@@ -1,7 +1,8 @@
 {{ config(severity = 'warn') }}
 
 -- EDW-113: a claim on a message Klaviyo flags transactional while the settings say those earn no credit. Counts only
--- claims after the message's last edit, because silver holds the current flag only.
+-- claims after the message's last edit, because silver holds the current flag only. EDW-223 (D54): conversions of the
+-- last 30 days, so one explained claim does not warn for good.
 
 select
       f.marketing_attribution_key
@@ -24,3 +25,4 @@ inner join {{ ref('ref_attribution_setting') }} s
 where f.attribution_model = 'PLATFORM_CLAIMED'
   and fa.send_options_is_transactional
   and f.conversion_event_datetime_utc > fm.updated
+  and f.conversion_event_date >= date_sub(cast(from_utc_timestamp(current_timestamp(), 'America/Chicago') as date), 30)
